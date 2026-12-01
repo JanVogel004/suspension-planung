@@ -182,7 +182,7 @@ In `bauteile['Benötigte Normteile']` wird ein JSON-Array serialisiert gespeiche
 ## 7. Wichtige UI-Features & Modale
 
 1. **Dashboard-Kacheln mit Direktsprung & Modalen:**
-   - **Gesamtfortschritt (`calculateWeightedProgress`):** Gewichtete Statusberechnung (*Nicht begonnen = 0%*, *Designing = 15%*, *Fertigungszeichnung = 25%*, *Kontrolle = 35%*, *Zu bestellen = 40%*, *Bestellt = 50%*, *In Fertigung = 65%*, *In Lieferung = 75%*, *Im Lager = 85%*, *Assembled = 95%*, *Fertig montiert = 100%*). Stellt den Gesamt-Prozentsatz als mehrfarbigen gestapelten Balken samt klickbarer Phasen-Legende dar.
+   - **Gesamtfortschritt (`calculateWeightedProgress`):** Gewichtete Statusberechnung (*Nicht begonnen = 0%*, *Designing = 10%*, *Fertigungszeichnung = 25%*, *Kontrolle = 40%*, *Zu bestellen = 45%*, *Bestellt = 50%*, *In Fertigung = 60%*, *In Lieferung = 75%*, *Im Lager = 80%*, *Assembled = 90%*, *Fertig montiert = 100%*). Stellt den Gesamt-Prozentsatz als mehrfarbigen gestapelten Balken samt klickbarer Phasen-Legende dar.
    - **Status Übersicht:** Klick auf einen Status (z. B. *Designing*, *Bestellt*) öffnet `#statusModal`, gruppiert Bauteile nach Baugruppe, bietet Direktsprung zum Teil oder Tabellenfilterung (`#status:...`).
    - **Normteile Übersicht:** Klick auf *Muss bestellt werden*, *Bestellung unterwegs* oder *Auf Vorrat* öffnet `#normteileStatusModal`, gruppiert nach Kategorie, zeigt Fehlmengen und Verbauungen.
    - **Zu Bestellen (Bauteile & Normteile):** Beinhaltet Bauteile mit Status *Bestellt* (ganz oben platziert mit Hinweis „Wartet auf Bestätigung“) und *Zu bestellen* (mit Bestell-Deadline). Teile verbleiben hier, bis sie aktiv auf *In Fertigung* (oder *In Lieferung*) gesetzt werden.

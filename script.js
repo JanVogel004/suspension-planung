@@ -1151,15 +1151,15 @@ function getOrderDate(part, dates) {
 
 const STATUS_PROGRESS_WEIGHTS = {
     'Nicht begonnen': 0,
-    'Designing': 0.15,
+    'Designing': 0.10,
     'Fertigungszeichnung': 0.25,
-    'Kontrolle': 0.35,
-    'Zu bestellen': 0.40,
+    'Kontrolle': 0.40,
+    'Zu bestellen': 0.45,
     'Bestellt': 0.50,
-    'In Fertigung': 0.65,
+    'In Fertigung': 0.60,
     'In Lieferung': 0.75,
-    'Im Lager': 0.85,
-    'Assembled': 0.95,
+    'Im Lager': 0.80,
+    'Assembled': 0.90,
     'Fertig montiert': 1.00
 };
 
