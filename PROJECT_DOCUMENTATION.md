@@ -97,6 +97,8 @@ Ein Datensatz repräsentiert ein Bauteil. Standard-Spalten (`isStandardBCol`):
 - `Kontrollzeit & Puffer` (Tage, Zahl)
 - `Notizen` (Freitext / Langtext)
 - `Benötigte Normteile` (JSON-String, siehe Kapitel 6)
+- `Fix Abschickdatum` (Optionales Datum, Typ `date` – fixiert Spät. Abschickdatum)
+- `Fix Lieferdatum` (Optionales Datum, Typ `date` – fixiert Spät. Lieferdatum)
 
 #### Status-Werte (in logischer Reihenfolge):
 1. `Nicht begonnen`
@@ -166,8 +168,8 @@ In `bauteile['Benötigte Normteile']` wird ein JSON-Array serialisiert gespeiche
 ### 6.2 Rückwärts- & Vorwärts-Terminberechnung (`calculateDates`) & Cloud-Zieldaten
 - **Globaler Cloud-Sync:** `Rolling Chassis Target` und `Design Freeze` werden in Supabase mitgespeichert (über `<!--cfg:target|df-->` in `bauteile.Notizen`), sodass alle Teammitglieder identische Zieltermine sehen.
 - **Zwei explizite Bauteil-Deadlines:**
-  1. `Fixe Deadline` *(Header: **Fix: Spät. Abschickdatum**)*: Fixiert $dAbschick$; $dLiefer$ und $dTarget$ rechnen vorwärts, $dKontrolle$ rückwärts.
-  2. `Fixes Lieferdatum` *(Header: **Fix: Spät. Lieferdatum**)*: Fixiert $dLiefer$; $dAbschick$ (inkl. `Fertigungsdauer / Lieferzeit`) und $dKontrolle$ rechnen rückwärts, $dTarget$ rechnet vorwärts.
+  1. `Fix Abschickdatum`: Fixiert $dAbschick$; $dLiefer$ und $dTarget$ rechnen vorwärts, $dKontrolle$ rückwärts.
+  2. `Fix Lieferdatum`: Fixiert $dLiefer$; $dAbschick$ (inkl. `Fertigungsdauer / Lieferzeit`) und $dKontrolle$ rechnen rückwärts, $dTarget$ rechnet vorwärts.
   *(Sind beide ausgefüllt, werden beide fix übernommen; ist keines ausgefüllt, rechnet alles rückwärts vom globalen `targetDate`.)*
 
 ### 6.3 Kritische Bauteile & Ampelsystem

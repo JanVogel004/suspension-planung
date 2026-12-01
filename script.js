@@ -193,15 +193,16 @@ async function loadData() {
         let bColsRaw = bauteileData.length > 0 ? Object.keys(bauteileData[0]).filter(k => k !== 'id') : ['Bauteil-Name', 'Baugruppe', 'Unterbaugruppe', 'Fertiger / Firma', 'Verantwortlich', 'Dringlichkeit', 'Status', 'Assembly Zeit', 'Montage Zeit', 'Fertigungsdauer', 'Kontrollzeit & Puffer', 'Notizen', 'Benötigte Normteile', 'Unterbaugruppen-Status'];
         supabaseBauteileColumns = [...bColsRaw];
 
-        let fixLieferColName = bColsRaw.find(c => ['Fixes Lieferdatum', 'Fixe Deadline Lieferung', 'Fixe Deadline Lieferdatum', 'Spätestes Lieferdatum (Fix)', 'Fixes Spät. Lieferdatum'].includes(c)) || 'Fixes Lieferdatum';
+        let fixLieferColName = bColsRaw.find(c => ['Fix Lieferdatum', 'Fixes Lieferdatum', 'Fixe Deadline Lieferung', 'Fixe Deadline Lieferdatum', 'Spätestes Lieferdatum (Fix)', 'Fixes Spät. Lieferdatum'].includes(c)) || 'Fix Lieferdatum';
+        let fixAbschickColName = bColsRaw.find(c => ['Fix Abschickdatum', 'Fixes Abschickdatum', 'Fixe Deadline'].includes(c)) || 'Fix Abschickdatum';
         bauteileColumns = [...bColsRaw];
         if (!bauteileColumns.includes(fixLieferColName)) {
-            let fdIdx = bauteileColumns.indexOf('Fixe Deadline');
+            let fdIdx = bauteileColumns.indexOf(fixAbschickColName);
             if (fdIdx !== -1) bauteileColumns.splice(fdIdx + 1, 0, fixLieferColName);
             else bauteileColumns.push(fixLieferColName);
         }
 
-        // Hydrate cloud target dates (Rolling Chassis Target & Design Freeze) & Fixes Lieferdatum from metadata
+        // Hydrate cloud target dates (Rolling Chassis Target & Design Freeze) & Fix Lieferdatum from metadata
         let cloudCfgApplied = false;
         bauteileData.forEach(r => {
             let notes = r['Notizen'] || '';
@@ -238,7 +239,6 @@ async function loadData() {
                 let flMatch = notes.match(/<!--fixliefer:(.*?)-->/);
                 if (flMatch && flMatch[1]) flVal = flMatch[1];
             }
-            r['Fixes Lieferdatum'] = flVal || '';
             r[fixLieferColName] = flVal || '';
             r['Notizen'] = stripBauteilNotizenMeta(notes);
         });
@@ -316,15 +316,15 @@ async function loadData() {
         applySort('lieferanten', lieferantenColumns);
         applySort('normteile', normteileColumns);
 
-        // If Fixes Lieferdatum wasn't explicitly positioned yet in saved colOrder_bauteile, place it next to Fixe Deadline
+        // If Fix Lieferdatum wasn't explicitly positioned yet in saved colOrder_bauteile, place it next to Fix Abschickdatum
         try {
             let bPref = JSON.parse(localStorage.getItem('colOrder_bauteile'));
             if (Array.isArray(bPref) && !bPref.includes(fixLieferColName)) {
                 let flIdx = bauteileColumns.indexOf(fixLieferColName);
-                let fdIdx = bauteileColumns.indexOf('Fixe Deadline');
+                let fdIdx = bauteileColumns.indexOf(fixAbschickColName);
                 if (flIdx !== -1 && fdIdx !== -1) {
                     bauteileColumns.splice(flIdx, 1);
-                    fdIdx = bauteileColumns.indexOf('Fixe Deadline');
+                    fdIdx = bauteileColumns.indexOf(fixAbschickColName);
                     bauteileColumns.splice(fdIdx + 1, 0, fixLieferColName);
                 }
             }
@@ -384,14 +384,14 @@ async function saveData() {
         let knownBCols = (supabaseBauteileColumns && supabaseBauteileColumns.length > 0)
             ? supabaseBauteileColumns
             : bauteileColumns;
-        let fixLieferSupabaseCol = knownBCols.find(c => ['Fixes Lieferdatum', 'Fixe Deadline Lieferung', 'Fixe Deadline Lieferdatum', 'Spätestes Lieferdatum (Fix)', 'Fixes Spät. Lieferdatum'].includes(c));
+        let fixLieferSupabaseCol = knownBCols.find(c => ['Fix Lieferdatum', 'Fixes Lieferdatum', 'Fixe Deadline Lieferung', 'Fixe Deadline Lieferdatum', 'Spätestes Lieferdatum (Fix)', 'Fixes Spät. Lieferdatum'].includes(c));
 
         let cleanB = bauteileData.map((r, idx) => { 
             let o={}; 
             knownBCols.forEach(c => {
                 let val = r[c] === undefined ? '' : r[c];
                 // If it's a date column and empty, we must NOT send an empty string to Supabase
-                if (val === '' && isBauteilDateCol(c)) {
+                if ((val === '' || val === null) && isBauteilDateCol(c)) {
                     o[c] = null;
                 } else {
                     o[c] = val;
@@ -399,10 +399,10 @@ async function saveData() {
             });
 
             let rawNotes = stripBauteilNotizenMeta(o['Notizen'] || '');
-            let flVal = r['Fixes Lieferdatum'] || (fixLieferSupabaseCol ? r[fixLieferSupabaseCol] : '') || '';
+            let flVal = (fixLieferSupabaseCol ? r[fixLieferSupabaseCol] : r['Fix Lieferdatum']) || '';
 
             if (fixLieferSupabaseCol) {
-                o[fixLieferSupabaseCol] = flVal === '' ? null : flVal;
+                o[fixLieferSupabaseCol] = (flVal === '' || flVal === null) ? null : flVal;
             } else if (flVal) {
                 rawNotes = rawNotes ? `${rawNotes} <!--fixliefer:${flVal}-->` : `<!--fixliefer:${flVal}-->`;
             }
@@ -485,7 +485,7 @@ function showToast() {
 function isStandardBCol(col) {
     let lc = col.toLowerCase();
     if (lc.includes('assembly') || lc.includes('montage') || lc.includes('fertigung') || lc.includes('kontroll')) return true;
-    return ['baugruppe', 'unterbaugruppe', 'unterbaugruppen-status', 'bauteil-name', 'fertiger / firma', 'verantwortlich', 'dringlichkeit', 'status', 'notizen', 'benötigte normteile', 'fixe deadline', 'fixes lieferdatum', 'fixe deadline lieferung', 'fixe deadline lieferdatum'].includes(lc);
+    return ['baugruppe', 'unterbaugruppe', 'unterbaugruppen-status', 'bauteil-name', 'fertiger / firma', 'verantwortlich', 'dringlichkeit', 'status', 'notizen', 'benötigte normteile', 'fix abschickdatum', 'fix lieferdatum', 'fixe deadline', 'fixes lieferdatum', 'fixe deadline lieferung', 'fixe deadline lieferdatum'].includes(lc);
 }
 
 function getPartCriticalInfo(part, dates) {
@@ -546,15 +546,15 @@ function calculateDates(row) {
     
     let dLiefer, dAbschick, dKontrolle, dTarget;
 
-    // 1. Explicit Abschickdatum ('Fixe Deadline', 'Bestelldatum', etc.)
+    // 1. Explicit Abschickdatum ('Fix Abschickdatum', 'Fixe Deadline', 'Bestelldatum', etc.)
     let abschickKey = keys.find(k => {
         let lc = k.toLowerCase();
-        return lc === 'fixe deadline' || lc.includes('abschickdatum') || lc.includes('bestelldatum') || (lc.includes('deadline') && !lc.includes('liefer'));
+        return lc === 'fix abschickdatum' || lc === 'fixe deadline' || lc.includes('abschickdatum') || lc.includes('bestelldatum') || (lc.includes('deadline') && !lc.includes('liefer'));
     });
-    // 2. Explicit Lieferdatum ('Fixes Lieferdatum', 'Fixe Deadline Lieferdatum', etc.)
+    // 2. Explicit Lieferdatum ('Fix Lieferdatum', 'Fixes Lieferdatum', etc.)
     let lieferKey = keys.find(k => {
         let lc = k.toLowerCase();
-        return lc === 'fixes lieferdatum' || (lc.includes('lieferdatum') && !lc.includes('spät.')) || (lc.includes('deadline') && lc.includes('liefer'));
+        return lc === 'fix lieferdatum' || lc === 'fixes lieferdatum' || (lc.includes('lieferdatum') && !lc.includes('spät.')) || (lc.includes('deadline') && lc.includes('liefer'));
     });
 
     let explicitAbschick = abschickKey ? parseDateVal(row[abschickKey]) : null;
@@ -655,10 +655,10 @@ function renderBauteile() {
         let sClass = col === 'Bauteil-Name' ? ' class="sticky-col-main"' : '';
         let isFirst = col === 'Bauteil-Name';
         let colTitle = displayCol(col);
-        if (lc === 'fixe deadline') {
-            colTitle = `<span title="Optional: Fixiert Spät. Abschickdatum (Lieferdatum vorwärts, Kontrolle rückwärts)"><i class="fa-solid fa-paper-plane" style="color:#f87171; margin-right:4px;"></i>Fix: Spät. Abschickdatum</span>`;
-        } else if (lc === 'fixes lieferdatum' || lc === 'fixe deadline lieferung' || lc === 'fixe deadline lieferdatum' || lc === 'spätestes lieferdatum (fix)' || lc === 'fixes spät. lieferdatum') {
-            colTitle = `<span title="Optional: Fixiert Spät. Lieferdatum (Abschickdatum inkl. Lieferzeit & Kontrolle rückwärts)"><i class="fa-solid fa-truck-fast" style="color:#38bdf8; margin-right:4px;"></i>Fix: Spät. Lieferdatum</span>`;
+        if (lc === 'fix abschickdatum' || lc === 'fixe deadline' || lc === 'fixes abschickdatum') {
+            colTitle = `<span title="Optional: Fixiert Spät. Abschickdatum (Lieferdatum vorwärts, Kontrolle rückwärts)"><i class="fa-solid fa-paper-plane" style="color:#f87171; margin-right:4px;"></i>Fix Abschickdatum</span>`;
+        } else if (lc === 'fix lieferdatum' || lc === 'fixes lieferdatum' || lc === 'fixe deadline lieferung' || lc === 'fixe deadline lieferdatum' || lc === 'spätestes lieferdatum (fix)' || lc === 'fixes spät. lieferdatum') {
+            colTitle = `<span title="Optional: Fixiert Spät. Lieferdatum (Abschickdatum inkl. Lieferzeit & Kontrolle rückwärts)"><i class="fa-solid fa-truck-fast" style="color:#38bdf8; margin-right:4px;"></i>Fix Lieferdatum</span>`;
         }
         headHtml += `<th${sClass}>
             <div style="display:flex; justify-content:space-between; align-items:center;">
