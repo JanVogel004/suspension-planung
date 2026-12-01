@@ -47,12 +47,25 @@ function getAuthHeaders() {
 
 let bauteileData = [];
 let bauteileColumns = [];
+let supabaseBauteileColumns = [];
 let lieferantenData = [];
 let lieferantenColumns = [];
 let supabaseLieferantenColumns = [];
 let currentSponsorFilter = 'all';
 let normteileData = [];
 let normteileColumns = [];
+
+function stripBauteilNotizenMeta(notes) {
+    return (notes || '')
+        .replace(/<!--cfg:.*?-->/g, '')
+        .replace(/<!--fixliefer:.*?-->/g, '')
+        .trim();
+}
+
+function isBauteilDateCol(col) {
+    let lc = col.toLowerCase();
+    return lc.includes('(datum)') || lc.includes('date') || lc.includes('deadline') || lc.includes('lieferdatum') || lc.includes('abschickdatum');
+}
 
 // Helper to reliably normalize sponsor season status
 function normalizeSaisonStatus(val) {
@@ -65,19 +78,21 @@ function normalizeSaisonStatus(val) {
     return 'Offen';
 }
 
-// Load target date from local storage or default
-let savedDate = localStorage.getItem('suspension_target_date') || '2026-12-01';
+// Load target date from local storage or default (cloud config overrides on loadData)
+let savedDate = localStorage.getItem('suspension_target_date') || '2027-04-01';
 let targetDate = new Date(savedDate);
 if (isNaN(targetDate.getTime())) {
-    targetDate = new Date('2026-12-01');
-    localStorage.setItem('suspension_target_date', '2026-12-01');
+    savedDate = '2027-04-01';
+    targetDate = new Date(savedDate);
+    localStorage.setItem('suspension_target_date', savedDate);
 }
 
 let savedDFDate = localStorage.getItem('suspension_df_date') || '2025-12-24';
 let dfDateGlobal = new Date(savedDFDate);
 if (isNaN(dfDateGlobal.getTime())) {
-    dfDateGlobal = new Date('2025-12-24');
-    localStorage.setItem('suspension_df_date', '2025-12-24');
+    savedDFDate = '2025-12-24';
+    dfDateGlobal = new Date(savedDFDate);
+    localStorage.setItem('suspension_df_date', savedDFDate);
 }
 
 // Set initial value in HTML
@@ -88,17 +103,43 @@ document.addEventListener("DOMContentLoaded", () => {
     if (dfInput) dfInput.value = savedDFDate;
 });
 
+async function syncCloudConfigDates() {
+    if (sessionStorage.getItem('suspension_auth') !== 'true') return;
+    try {
+        if (!Array.isArray(bauteileData) || bauteileData.length === 0) return;
+        let rowWithId = bauteileData.find(b => b.id);
+        if (!rowWithId || !rowWithId.id) return;
+        const r = await fetch(`${SUPABASE_URL}/bauteile?id=eq.${rowWithId.id}&select=id,Notizen`, { headers: getAuthHeaders(), cache: 'no-store' });
+        if (!r.ok) return;
+        const rows = await r.json();
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        let serverNotes = rows[0].Notizen || '';
+        let withoutCfg = serverNotes.replace(/<!--cfg:.*?-->/g, '').trim();
+        let cfgTag = `<!--cfg:${savedDate}|${savedDFDate}-->`;
+        let newNotes = withoutCfg ? `${withoutCfg} ${cfgTag}` : cfgTag;
+        const patchRes = await fetch(`${SUPABASE_URL}/bauteile?id=eq.${rowWithId.id}`, {
+            method: 'PATCH',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ Notizen: newNotes })
+        });
+        if (patchRes.ok) showToast();
+    } catch (e) {
+        console.warn('Cloud config sync error:', e);
+    }
+}
+
 function updateTargetDate(newDateStr) {
     pushHistory();
     if (!newDateStr) return;
     let d = new Date(newDateStr);
     if (!isNaN(d.getTime())) {
+        savedDate = newDateStr;
         targetDate = d;
-        markDirty();
         localStorage.setItem('suspension_target_date', newDateStr);
         renderBauteile();
         updateDashboard();
         if(typeof renderGanttChart === 'function') renderGanttChart();
+        syncCloudConfigDates();
     }
 }
 
@@ -107,11 +148,12 @@ function updateDesignFreezeDate(newDateStr) {
     if (!newDateStr) return;
     let d = new Date(newDateStr);
     if (!isNaN(d.getTime())) {
+        savedDFDate = newDateStr;
         dfDateGlobal = d;
-        markDirty();
         localStorage.setItem('suspension_df_date', newDateStr);
         updateDashboard(); // re-renders mini-gantt
         if(typeof renderGanttChart === 'function') renderGanttChart();
+        syncCloudConfigDates();
     }
 }
 
@@ -148,7 +190,58 @@ async function loadData() {
         if (!bRes.ok) { const errText = await bRes.text(); throw new Error('Bauteile laden fehlgeschlagen: ' + bRes.status + ' ' + errText); }
         bauteileData = await bRes.json();
         if (!Array.isArray(bauteileData)) throw new Error('Bauteile: Ungültige Antwort: ' + JSON.stringify(bauteileData));
-        bauteileColumns = bauteileData.length > 0 ? Object.keys(bauteileData[0]).filter(k => k !== 'id') : ['Bauteil-Name', 'Baugruppe', 'Unterbaugruppe', 'Fertiger / Firma', 'Verantwortlich', 'Dringlichkeit', 'Status', 'Assembly Zeit', 'Montage Zeit', 'Fertigungsdauer', 'Kontrollzeit & Puffer', 'Notizen', 'Benötigte Normteile', 'Unterbaugruppen-Status'];
+        let bColsRaw = bauteileData.length > 0 ? Object.keys(bauteileData[0]).filter(k => k !== 'id') : ['Bauteil-Name', 'Baugruppe', 'Unterbaugruppe', 'Fertiger / Firma', 'Verantwortlich', 'Dringlichkeit', 'Status', 'Assembly Zeit', 'Montage Zeit', 'Fertigungsdauer', 'Kontrollzeit & Puffer', 'Notizen', 'Benötigte Normteile', 'Unterbaugruppen-Status'];
+        supabaseBauteileColumns = [...bColsRaw];
+
+        let fixLieferColName = bColsRaw.find(c => ['Fixes Lieferdatum', 'Fixe Deadline Lieferung', 'Fixe Deadline Lieferdatum', 'Spätestes Lieferdatum (Fix)', 'Fixes Spät. Lieferdatum'].includes(c)) || 'Fixes Lieferdatum';
+        bauteileColumns = [...bColsRaw];
+        if (!bauteileColumns.includes(fixLieferColName)) {
+            let fdIdx = bauteileColumns.indexOf('Fixe Deadline');
+            if (fdIdx !== -1) bauteileColumns.splice(fdIdx + 1, 0, fixLieferColName);
+            else bauteileColumns.push(fixLieferColName);
+        }
+
+        // Hydrate cloud target dates (Rolling Chassis Target & Design Freeze) & Fixes Lieferdatum from metadata
+        let cloudCfgApplied = false;
+        bauteileData.forEach(r => {
+            let notes = r['Notizen'] || '';
+            if (!cloudCfgApplied) {
+                let cfgMatch = notes.match(/<!--cfg:(.*?)-->/);
+                if (cfgMatch && cfgMatch[1]) {
+                    let parts = cfgMatch[1].split('|');
+                    if (parts[0]) {
+                        let dT = new Date(parts[0]);
+                        if (!isNaN(dT.getTime())) {
+                            savedDate = parts[0];
+                            targetDate = dT;
+                            localStorage.setItem('suspension_target_date', savedDate);
+                            let tInput = document.getElementById('targetDateInput');
+                            if (tInput) tInput.value = savedDate;
+                        }
+                    }
+                    if (parts[1]) {
+                        let dDF = new Date(parts[1]);
+                        if (!isNaN(dDF.getTime())) {
+                            savedDFDate = parts[1];
+                            dfDateGlobal = dDF;
+                            localStorage.setItem('suspension_df_date', savedDFDate);
+                            let dfInput = document.getElementById('designFreezeDateInput');
+                            if (dfInput) dfInput.value = savedDFDate;
+                        }
+                    }
+                    cloudCfgApplied = true;
+                }
+            }
+
+            let flVal = r[fixLieferColName] || '';
+            if (!flVal) {
+                let flMatch = notes.match(/<!--fixliefer:(.*?)-->/);
+                if (flMatch && flMatch[1]) flVal = flMatch[1];
+            }
+            r['Fixes Lieferdatum'] = flVal || '';
+            r[fixLieferColName] = flVal || '';
+            r['Notizen'] = stripBauteilNotizenMeta(notes);
+        });
         
         const lRes = await fetch(`${SUPABASE_URL}/lieferanten?select=*`, { headers: getAuthHeaders(), cache: 'no-store' });
         if (!lRes.ok) { const errText = await lRes.text(); throw new Error('Lieferanten laden fehlgeschlagen: ' + lRes.status + ' ' + errText); }
@@ -222,6 +315,20 @@ async function loadData() {
         applySort('bauteile', bauteileColumns);
         applySort('lieferanten', lieferantenColumns);
         applySort('normteile', normteileColumns);
+
+        // If Fixes Lieferdatum wasn't explicitly positioned yet in saved colOrder_bauteile, place it next to Fixe Deadline
+        try {
+            let bPref = JSON.parse(localStorage.getItem('colOrder_bauteile'));
+            if (Array.isArray(bPref) && !bPref.includes(fixLieferColName)) {
+                let flIdx = bauteileColumns.indexOf(fixLieferColName);
+                let fdIdx = bauteileColumns.indexOf('Fixe Deadline');
+                if (flIdx !== -1 && fdIdx !== -1) {
+                    bauteileColumns.splice(flIdx, 1);
+                    fdIdx = bauteileColumns.indexOf('Fixe Deadline');
+                    bauteileColumns.splice(fdIdx + 1, 0, fixLieferColName);
+                }
+            }
+        } catch(e) {}
         
         // Ensure Status Saison (or saisonColName) is directly behind 'Firma (Fertiger)'
         let fIdx = lieferantenColumns.indexOf('Firma (Fertiger)');
@@ -274,17 +381,39 @@ async function saveData() {
         saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Speichern';
         return;
     }
-        let cleanB = bauteileData.map(r => { 
+        let knownBCols = (supabaseBauteileColumns && supabaseBauteileColumns.length > 0)
+            ? supabaseBauteileColumns
+            : bauteileColumns;
+        let fixLieferSupabaseCol = knownBCols.find(c => ['Fixes Lieferdatum', 'Fixe Deadline Lieferung', 'Fixe Deadline Lieferdatum', 'Spätestes Lieferdatum (Fix)', 'Fixes Spät. Lieferdatum'].includes(c));
+
+        let cleanB = bauteileData.map((r, idx) => { 
             let o={}; 
-            bauteileColumns.forEach(c => {
+            knownBCols.forEach(c => {
                 let val = r[c] === undefined ? '' : r[c];
                 // If it's a date column and empty, we must NOT send an empty string to Supabase
-                if (val === '' && (c.toLowerCase().includes('(datum)') || c.toLowerCase().includes('date') || c.toLowerCase().includes('deadline'))) {
+                if (val === '' && isBauteilDateCol(c)) {
                     o[c] = null;
                 } else {
                     o[c] = val;
                 }
-            });  
+            });
+
+            let rawNotes = stripBauteilNotizenMeta(o['Notizen'] || '');
+            let flVal = r['Fixes Lieferdatum'] || (fixLieferSupabaseCol ? r[fixLieferSupabaseCol] : '') || '';
+
+            if (fixLieferSupabaseCol) {
+                o[fixLieferSupabaseCol] = flVal === '' ? null : flVal;
+            } else if (flVal) {
+                rawNotes = rawNotes ? `${rawNotes} <!--fixliefer:${flVal}-->` : `<!--fixliefer:${flVal}-->`;
+            }
+
+            if (idx === 0) {
+                let cfgTag = `<!--cfg:${savedDate}|${savedDFDate}-->`;
+                rawNotes = rawNotes ? `${rawNotes} ${cfgTag}` : cfgTag;
+            }
+            if ('Notizen' in o || knownBCols.includes('Notizen')) {
+                o['Notizen'] = rawNotes;
+            }
             return o; 
         });
 
@@ -356,13 +485,58 @@ function showToast() {
 function isStandardBCol(col) {
     let lc = col.toLowerCase();
     if (lc.includes('assembly') || lc.includes('montage') || lc.includes('fertigung') || lc.includes('kontroll')) return true;
-    return ['baugruppe', 'unterbaugruppe', 'unterbaugruppen-status', 'bauteil-name', 'fertiger / firma', 'verantwortlich', 'dringlichkeit', 'status', 'notizen', 'benötigte normteile'].includes(lc);
+    return ['baugruppe', 'unterbaugruppe', 'unterbaugruppen-status', 'bauteil-name', 'fertiger / firma', 'verantwortlich', 'dringlichkeit', 'status', 'notizen', 'benötigte normteile', 'fixe deadline', 'fixes lieferdatum', 'fixe deadline lieferung', 'fixe deadline lieferdatum'].includes(lc);
 }
+
+function getPartCriticalInfo(part, dates) {
+    let status = part["Status"] || 'Nicht begonnen';
+    let todayNoTime = new Date();
+    todayNoTime.setHours(0, 0, 0, 0);
+
+    let targetCheck = null;
+    let type = null;
+    let maxDays = -1;
+
+    if (['Nicht begonnen', 'Designing', 'Fertigungszeichnung', 'Kontrolle'].includes(status)) {
+        targetCheck = dates.kontrolle;
+        type = 'Design';
+        maxDays = 7;
+    } else if (status === 'Zu bestellen') {
+        targetCheck = dates.abschickdatum;
+        type = 'Bestellung';
+        maxDays = 7;
+    } else if (['Bestellt', 'In Fertigung', 'In Lieferung'].includes(status)) {
+        targetCheck = dates.lieferdatum;
+        type = 'Lieferung';
+        maxDays = -1;
+    }
+
+    if (!targetCheck) return null;
+    let dNoTime = new Date(targetCheck);
+    dNoTime.setHours(0, 0, 0, 0);
+    let diffDays = Math.ceil((dNoTime - todayNoTime) / (1000 * 60 * 60 * 24));
+    if (diffDays <= maxDays) {
+        return { p: part, diffDays, type, date: targetCheck, status };
+    }
+    return null;
+}
+
 function calculateDates(row) {
     let keys = Object.keys(row);
     let getVal = (search) => {
         let key = keys.find(k => k.toLowerCase().includes(search));
         return key ? parseInt(row[key]) || 0 : 0;
+    };
+    let parseDateVal = (val) => {
+        if (!val) return null;
+        let v = val;
+        // Handle potential DD.MM.YYYY format
+        if (typeof v === 'string' && v.includes('.')) {
+            let parts = v.split('.');
+            if (parts.length === 3) v = `${parts[2]}-${parts[1]}-${parts[0]}`;
+        }
+        let d = new Date(v);
+        return !isNaN(d.getTime()) ? d : null;
     };
     
     let assembly = getVal('assembly');
@@ -370,36 +544,56 @@ function calculateDates(row) {
     let fertigung = getVal('fertigung');
     let kontrolle = getVal('kontroll');
     
-    // Check for explicit custom deadline
     let dLiefer, dAbschick, dKontrolle, dTarget;
-    let explicitDeadlineKey = keys.find(k => k.toLowerCase().includes('fixe deadline') || k.toLowerCase().includes('bestelldatum') || k.toLowerCase().includes('wunsch-deadline') || k.toLowerCase().includes('deadline'));
-    
-    let validExplicitDate = false;
-    if (explicitDeadlineKey && row[explicitDeadlineKey]) {
-        let val = row[explicitDeadlineKey];
-        // Handle potential DD.MM.YYYY format
-        if (typeof val === 'string' && val.includes('.')) {
-            let parts = val.split('.');
-            if (parts.length === 3) val = `${parts[2]}-${parts[1]}-${parts[0]}`;
-        }
-        dAbschick = new Date(val);
-        if (!isNaN(dAbschick.getTime())) {
-            validExplicitDate = true;
-            
-            // Forward calculation
-            dLiefer = new Date(dAbschick);
-            dLiefer.setDate(dLiefer.getDate() + fertigung);
-            
-            dTarget = new Date(dLiefer);
-            dTarget.setDate(dTarget.getDate() + assembly + montage);
-            
-            // Backward calculation
-            dKontrolle = new Date(dAbschick);
-            dKontrolle.setDate(dKontrolle.getDate() - kontrolle);
-        }
-    }
-    
-    if (!validExplicitDate) {
+
+    // 1. Explicit Abschickdatum ('Fixe Deadline', 'Bestelldatum', etc.)
+    let abschickKey = keys.find(k => {
+        let lc = k.toLowerCase();
+        return lc === 'fixe deadline' || lc.includes('abschickdatum') || lc.includes('bestelldatum') || (lc.includes('deadline') && !lc.includes('liefer'));
+    });
+    // 2. Explicit Lieferdatum ('Fixes Lieferdatum', 'Fixe Deadline Lieferdatum', etc.)
+    let lieferKey = keys.find(k => {
+        let lc = k.toLowerCase();
+        return lc === 'fixes lieferdatum' || (lc.includes('lieferdatum') && !lc.includes('spät.')) || (lc.includes('deadline') && lc.includes('liefer'));
+    });
+
+    let explicitAbschick = abschickKey ? parseDateVal(row[abschickKey]) : null;
+    let explicitLiefer = lieferKey ? parseDateVal(row[lieferKey]) : null;
+
+    if (explicitAbschick && explicitLiefer) {
+        // Both explicitly fixed
+        dAbschick = explicitAbschick;
+        dKontrolle = new Date(dAbschick);
+        dKontrolle.setDate(dKontrolle.getDate() - kontrolle);
+
+        dLiefer = explicitLiefer;
+        dTarget = new Date(dLiefer);
+        dTarget.setDate(dTarget.getDate() + assembly + montage);
+    } else if (explicitLiefer) {
+        // Fixed Lieferdatum: backward inkl. Lieferzeit & Kontrollzeit
+        dLiefer = explicitLiefer;
+
+        dAbschick = new Date(dLiefer);
+        dAbschick.setDate(dAbschick.getDate() - fertigung);
+
+        dKontrolle = new Date(dAbschick);
+        dKontrolle.setDate(dKontrolle.getDate() - kontrolle);
+
+        dTarget = new Date(dLiefer);
+        dTarget.setDate(dTarget.getDate() + assembly + montage);
+    } else if (explicitAbschick) {
+        // Fixed Abschickdatum: forward to Lieferdatum/Target, backward to Kontrolle
+        dAbschick = explicitAbschick;
+
+        dLiefer = new Date(dAbschick);
+        dLiefer.setDate(dLiefer.getDate() + fertigung);
+
+        dTarget = new Date(dLiefer);
+        dTarget.setDate(dTarget.getDate() + assembly + montage);
+
+        dKontrolle = new Date(dAbschick);
+        dKontrolle.setDate(dKontrolle.getDate() - kontrolle);
+    } else {
         // Normal backward calculation from global target date
         dTarget = new Date(targetDate);
         
@@ -437,6 +631,12 @@ function partialUpdateBauteile(index) {
     let lCell = document.getElementById(`date-liefer-${index}`);
     if (lCell) lCell.innerHTML = dates.lieferdatum.toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'});
 
+    let tr = kCell ? kCell.closest('tr') : null;
+    if (tr) {
+        if (getPartCriticalInfo(row, dates)) tr.setAttribute('data-critical', 'true');
+        else tr.removeAttribute('data-critical');
+    }
+
     // Update dashboard and gantt chart since they don't disrupt user focus
     updateDashboard();
     if(typeof renderGanttChart === 'function') renderGanttChart();
@@ -454,10 +654,16 @@ function renderBauteile() {
         if (lc.includes('assembly') || lc.includes('montage') || lc === 'unterbaugruppen-status') return;
         let sClass = col === 'Bauteil-Name' ? ' class="sticky-col-main"' : '';
         let isFirst = col === 'Bauteil-Name';
+        let colTitle = displayCol(col);
+        if (lc === 'fixe deadline') {
+            colTitle = `<span title="Optional: Fixiert Spät. Abschickdatum (Lieferdatum vorwärts, Kontrolle rückwärts)"><i class="fa-solid fa-paper-plane" style="color:#f87171; margin-right:4px;"></i>Fix: Spät. Abschickdatum</span>`;
+        } else if (lc === 'fixes lieferdatum' || lc === 'fixe deadline lieferung' || lc === 'fixe deadline lieferdatum' || lc === 'spätestes lieferdatum (fix)' || lc === 'fixes spät. lieferdatum') {
+            colTitle = `<span title="Optional: Fixiert Spät. Lieferdatum (Abschickdatum inkl. Lieferzeit & Kontrolle rückwärts)"><i class="fa-solid fa-truck-fast" style="color:#38bdf8; margin-right:4px;"></i>Fix: Spät. Lieferdatum</span>`;
+        }
         headHtml += `<th${sClass}>
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 ${!isFirst ? `<button style="background:none;border:none;color:inherit;cursor:pointer;opacity:0.4;padding:0 4px;" onclick="moveCol('bauteile', '${col}', -1)"><i class="fa-solid fa-caret-left"></i></button>` : '<span></span>'}
-                <span style="flex-grow:1; text-align:center;">${displayCol(col)}</span>
+                <span style="flex-grow:1; text-align:center;">${colTitle}</span>
                 <div style="white-space:nowrap;">
                     ${!isFirst ? `<button style="background:none;border:none;color:inherit;cursor:pointer;opacity:0.4;padding:0 4px;" onclick="moveCol('bauteile', '${col}', 1)"><i class="fa-solid fa-caret-right"></i></button>` : ''}
                     ${!isStandardBCol(col) ? `<button class="delete-btn" style="padding:2px; font-size:10px; margin-left:4px;" onclick="delBauteilColumn('${col}')"><i class="fa-solid fa-xmark"></i></button>` : ''}
@@ -628,7 +834,7 @@ function renderBauteile() {
                 let isTextarea = false;
                 let lowerCol = col.toLowerCase();
                 
-                if (lowerCol.includes('(datum)') || lowerCol.includes('date') || lowerCol.includes('deadline')) type = 'date';
+                if (isBauteilDateCol(col)) type = 'date';
                 else if (lowerCol.includes('(zahl)') || lowerCol === 'bestand') type = 'number';
                 
                 if (lowerCol.includes('(langtext)') || lowerCol.includes('notiz') || lowerCol.includes('beschreibung') || lowerCol.includes('text') || lowerCol.includes('info') || lowerCol.includes('link')) {
@@ -636,7 +842,8 @@ function renderBauteile() {
                 }
 
                 if (isTextarea) {
-                    html += `<td><textarea rows="1" onchange="updateB(${index}, '${col}', this.value); partialUpdateBauteile(${index});" ondblclick="openTextModal('bauteile', ${index}, '${col}')">${val}</textarea></td>`;
+                    let displayVal = col === 'Notizen' ? stripBauteilNotizenMeta(val) : val;
+                    html += `<td><textarea rows="1" onchange="updateB(${index}, '${col}', this.value); partialUpdateBauteile(${index});" ondblclick="openTextModal('bauteile', ${index}, '${col}')">${displayVal}</textarea></td>`;
                 } else {
                     let mw = col === 'Bauteil-Name' ? 'min-width: 250px;' : '';
                     let sClass = col === 'Bauteil-Name' ? ' class="sticky-col-main"' : '';
@@ -651,28 +858,9 @@ function renderBauteile() {
                 html += `<td id="date-liefer-${index}" class="readonly">${dates.lieferdatum.toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric'})}</td>`;
             }
         });
-        let isCrit = false;
         let d = calculateDates(row);
-        let todayNoTime = new Date();
-        todayNoTime.setHours(0,0,0,0);
         let s = row["Status"] || 'Nicht begonnen';
-        if (['Nicht begonnen', 'Designing', 'Fertigungszeichnung', 'Kontrolle'].includes(s)) {
-            let dK = new Date(d.kontrolle);
-            dK.setHours(0,0,0,0);
-            let diffDays = Math.ceil((dK - todayNoTime) / (1000 * 60 * 60 * 24));
-            if (diffDays <= 28) isCrit = true;
-        } else if (s === 'Zu bestellen') {
-            let dA = new Date(d.abschickdatum);
-            dA.setHours(0,0,0,0);
-            let diffDays = Math.ceil((dA - todayNoTime) / (1000 * 60 * 60 * 24));
-            if (diffDays <= 7) isCrit = true;
-        } else if (['Bestellt', 'In Fertigung', 'In Lieferung'].includes(s)) {
-            let dL = new Date(d.lieferdatum);
-            dL.setHours(0,0,0,0);
-            let diffDays = Math.ceil((dL - todayNoTime) / (1000 * 60 * 60 * 24));
-            if (diffDays < 0) isCrit = true;
-        }
-        if (isCrit) tr.setAttribute('data-critical', 'true');
+        if (getPartCriticalInfo(row, d)) tr.setAttribute('data-critical', 'true');
         tr.setAttribute('data-status', s);
 
         if (row['Status'] === 'Fertig montiert') {
@@ -957,17 +1145,8 @@ function getOrderDate(part, dates) {
         let d = new Date(val);
         if (!isNaN(d.getTime())) return d;
     }
-    let deadlineKey = keys.find(k => k.toLowerCase().includes('fixe deadline') || k.toLowerCase().includes('deadline'));
-    if (deadlineKey && part[deadlineKey]) {
-        let val = part[deadlineKey];
-        if (typeof val === 'string' && val.includes('.')) {
-            let p = val.split('.');
-            if (p.length === 3) val = `${p[2]}-${p[1]}-${p[0]}`;
-        }
-        let d = new Date(val);
-        if (!isNaN(d.getTime())) return d;
-    }
-    return dates ? dates.abschickdatum : new Date();
+    if (dates && dates.abschickdatum) return dates.abschickdatum;
+    return calculateDates(part).abschickdatum;
 }
 
 // Dashboard Logic
@@ -1256,58 +1435,11 @@ function updateDashboard() {
     let rm = document.getElementById('readyMontageBody');
     if (rm) rm.innerHTML = readyHtml;
 
-    // Critical items: Overdue or design deadlines in next 4 weeks (+ overdue orders)
+    // Critical items: Overdue or design/order deadlines in next 7 days (+ overdue deliveries)
     let allCritical = [];
     partsWithDates.forEach(part => {
-        let status = part["Status"] || 'Nicht begonnen';
-        let dates = part.dates;
-        let dK = dates.kontrolle;
-        let dA = dates.abschickdatum;
-        let dL = dates.lieferdatum;
-        
-        let todayNoTime = new Date();
-        todayNoTime.setHours(0,0,0,0);
-        
-        if (['Nicht begonnen', 'Designing', 'Fertigungszeichnung', 'Kontrolle'].includes(status)) {
-            let dK_noTime = new Date(dK);
-            dK_noTime.setHours(0,0,0,0);
-            let diffDays = Math.ceil((dK_noTime - todayNoTime) / (1000 * 60 * 60 * 24));
-            if (diffDays <= 28) {
-                allCritical.push({
-                    p: part,
-                    diffDays: diffDays,
-                    type: 'Design',
-                    date: dK,
-                    status: status
-                });
-            }
-        } else if (status === 'Zu bestellen') {
-            let dA_noTime = new Date(dA);
-            dA_noTime.setHours(0,0,0,0);
-            let diffDays = Math.ceil((dA_noTime - todayNoTime) / (1000 * 60 * 60 * 24));
-            if (diffDays <= 7) {
-                allCritical.push({
-                    p: part,
-                    diffDays: diffDays,
-                    type: 'Bestellung',
-                    date: dA,
-                    status: status
-                });
-            }
-        } else if (['Bestellt', 'In Fertigung', 'In Lieferung'].includes(status)) {
-            let dL_noTime = new Date(dL);
-            dL_noTime.setHours(0,0,0,0);
-            let diffDays = Math.ceil((dL_noTime - todayNoTime) / (1000 * 60 * 60 * 24));
-            if (diffDays < 0) {
-                allCritical.push({
-                    p: part,
-                    diffDays: diffDays,
-                    type: 'Lieferung',
-                    date: dL,
-                    status: status
-                });
-            }
-        }
+        let critInfo = getPartCriticalInfo(part, part.dates);
+        if (critInfo) allCritical.push(critInfo);
     });
 
     allCritical.sort((a, b) => a.diffDays - b.diffDays);
@@ -2814,7 +2946,10 @@ function openTextModal(type, index, col) {
     currentTextIndex = index;
     currentTextCol = col;
     let val = '';
-    if (type === 'bauteile') val = bauteileData[index][col] || '';
+    if (type === 'bauteile') {
+        val = bauteileData[index][col] || '';
+        if (col === 'Notizen') val = stripBauteilNotizenMeta(val);
+    }
     else if (type === 'lieferanten') {
         val = lieferantenData[index][col] || '';
         if (col === 'Notizen') {

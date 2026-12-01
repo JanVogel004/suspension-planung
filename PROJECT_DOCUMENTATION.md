@@ -163,24 +163,19 @@ In `bauteile['Benötigte Normteile']` wird ein JSON-Array serialisiert gespeiche
   - `ordered` (Bestellung unterwegs): `totalQty <= Bestand + Bestellt && !Angekommen`
   - `to_order` (Muss bestellt werden): `totalQty > Bestand + Bestellt`
 
-### 6.2 Rückwärts- & Vorwärts-Terminberechnung (`calculateDates`)
-Zwei Modi:
-1. **Normalmodus (Rückwärtsrechnung vom globalen Zieltermin `targetDate` - Standard: 01.12.2026):**
-   - $dTarget = \text{targetDate}$
-   - $dLiefer = dTarget - (\text{Assembly Zeit} + \text{Montage Zeit})$
-   - $dAbschick = dLiefer - \text{Fertigungsdauer}$
-   - $dKontrolle = dAbschick - \text{Kontrollzeit \& Puffer}$
-2. **Fixer Deadline-Modus (Vorwärtsrechnung):**
-   - Falls ein Bauteil eine explizite Spalte (z. B. `Fixe Deadline` oder `Bestelldatum`) besitzt:
-   - $dAbschick = \text{Eingegebenes Datum}$
-   - $dLiefer = dAbschick + \text{Fertigungsdauer}$
-   - $dTarget = dLiefer + \text{Assembly Zeit} + \text{Montage Zeit}$
-   - $dKontrolle = dAbschick - \text{Kontrollzeit}$
+### 6.2 Rückwärts- & Vorwärts-Terminberechnung (`calculateDates`) & Cloud-Zieldaten
+- **Globaler Cloud-Sync:** `Rolling Chassis Target` und `Design Freeze` werden in Supabase mitgespeichert (über `<!--cfg:target|df-->` in `bauteile.Notizen`), sodass alle Teammitglieder identische Zieltermine sehen.
+- **Zwei explizite Bauteil-Deadlines:**
+  1. `Fixe Deadline` *(Header: **Fix: Spät. Abschickdatum**)*: Fixiert $dAbschick$; $dLiefer$ und $dTarget$ rechnen vorwärts, $dKontrolle$ rückwärts.
+  2. `Fixes Lieferdatum` *(Header: **Fix: Spät. Lieferdatum**)*: Fixiert $dLiefer$; $dAbschick$ (inkl. `Fertigungsdauer / Lieferzeit`) und $dKontrolle$ rechnen rückwärts, $dTarget$ rechnet vorwärts.
+  *(Sind beide ausgefüllt, werden beide fix übernommen; ist keines ausgefüllt, rechnet alles rückwärts vom globalen `targetDate`.)*
 
 ### 6.3 Kritische Bauteile & Ampelsystem
-- **Kritisch (Design):** Status in (`Nicht begonnen`, `Designing`, `Fertigungszeichnung`, `Kontrolle`) und Kontrolldatum liegt innerhalb der nächsten 4 Wochen (oder ist überfällig).
+- **Kritisch (Design):** Status in (`Nicht begonnen`, `Designing`, `Fertigungszeichnung`, `Kontrolle`) und Kontrolldatum liegt innerhalb der nächsten **7 Tage** (oder ist überfällig).
+- **Kritisch (Bestellung):** Status `Zu bestellen` und `Spät. Abschickdatum` liegt innerhalb der nächsten **7 Tage** (oder ist überfällig).
+- **Kritisch (Lieferung):** Status in (`Bestellt`, `In Fertigung`, `In Lieferung`) und `Spät. Lieferdatum` ist überfällig (`< heute`).
 - **Überfällig:** $diffDays < 0$ (Rote Kennzeichnung).
-- **Gefährdet:** $diffDays \le 7$ Tage (Gelbe Kennzeichnung).
+- **Gefährdet:** $0 \le diffDays \le 7$ Tage (Gelbe Kennzeichnung).
 
 ---
 

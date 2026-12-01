@@ -187,7 +187,7 @@
             <div class="actions">
                 <div class="target-date">
                     <span class="label">Rolling Chassis Target:</span>
-                    <input type="date" id="targetDateInput" value="2026-12-01" class="date-input" onchange="updateTargetDate(this.value)">
+                    <input type="date" id="targetDateInput" value="2027-04-01" class="date-input" onchange="updateTargetDate(this.value)">
                     <span id="globalDaysLeftDisplay" style="margin-left: 10px; font-size: 0.9rem; font-weight:bold; color:var(--primary);"></span>
                 </div>
                 <button id="saveBtn" class="save-btn" onclick="saveData()"><i class="fa-solid fa-floppy-disk"></i> Speichern</button>
@@ -217,7 +217,7 @@
                         <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
                             <div class="critical-number" id="criticalNumber" style="font-size:2.2rem; font-weight:800; color:var(--danger); line-height:1; margin-bottom:0;">0</div>
                             <div style="text-align:right;">
-                                <div class="critical-text" style="color:var(--text-muted); font-size:0.75rem;">Überfällig & < 4 Wochen</div>
+                                <div class="critical-text" style="color:var(--text-muted); font-size:0.75rem;">Überfällig & ≤ 7 Tage</div>
                                 <a href="javascript:void(0)" onclick="switchTab('planung'); setTimeout(()=>{ let i=document.getElementById('bauteileSearch'); if(i){ i.value='#kritisch'; filterBauteile(); } }, 100);" style="color:var(--primary); font-size:0.75rem; text-decoration:none; border-bottom:1px dashed currentcolor;" title="Alle kritischen Bauteile in der Tabelle anzeigen">In Planung filtern &rarr;</a>
                             </div>
                         </div>
@@ -605,6 +605,6 @@
         <!-- Injected via JS -->
     </datalist>
 
-    <script src="script.js?v=13"></script>
+    <script src="script.js?v=14"></script>
 </body>
 </html>
