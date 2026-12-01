@@ -394,17 +394,57 @@ select option {
 
 .progress-bar-bg {
     width: 100%;
-    height: 12px;
-    background-color: rgba(255, 255, 255, 0.05);
-    border-radius: 6px;
+    height: 16px;
+    background-color: rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
     overflow: hidden;
+    display: flex;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 .progress-bar-fill {
     height: 100%;
     background: linear-gradient(90deg, var(--accent), #60a5fa);
     width: 0%;
-    transition: width 1s ease-out;
+    transition: width 0.6s ease-out;
+}
+
+.progress-seg {
+    height: 100%;
+    transition: width 0.5s ease-out;
+    box-shadow: inset -1px 0 0 rgba(15, 23, 42, 0.4);
+    cursor: pointer;
+}
+
+.progress-seg:last-child {
+    box-shadow: none;
+}
+
+.progress-breakdown {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.progress-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.progress-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
 }
 
 .progress-details {

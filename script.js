@@ -1149,18 +1149,122 @@ function getOrderDate(part, dates) {
     return calculateDates(part).abschickdatum;
 }
 
+const STATUS_PROGRESS_WEIGHTS = {
+    'Nicht begonnen': 0,
+    'Designing': 0.15,
+    'Fertigungszeichnung': 0.25,
+    'Kontrolle': 0.35,
+    'Zu bestellen': 0.40,
+    'Bestellt': 0.50,
+    'In Fertigung': 0.65,
+    'In Lieferung': 0.75,
+    'Im Lager': 0.85,
+    'Assembled': 0.95,
+    'Fertig montiert': 1.00
+};
+
+const PROGRESS_PHASES = [
+    { label: 'Fertig / Assembled', statuses: ['Fertig montiert', 'Assembled'], color: '#10b981', bg: 'linear-gradient(90deg, #10b981, #059669)' },
+    { label: 'Im Lager', statuses: ['Im Lager'], color: '#06b6d4', bg: 'linear-gradient(90deg, #06b6d4, #0891b2)' },
+    { label: 'Fertigung / Lieferung', statuses: ['In Lieferung', 'In Fertigung'], color: '#3b82f6', bg: 'linear-gradient(90deg, #3b82f6, #2563eb)' },
+    { label: 'Bestellt (50%)', statuses: ['Bestellt'], color: '#f97316', bg: 'linear-gradient(90deg, #f97316, #ea580c)' },
+    { label: 'Kontrolle / Zu bestellen', statuses: ['Zu bestellen', 'Kontrolle'], color: '#eab308', bg: 'linear-gradient(90deg, #eab308, #ca8a04)' },
+    { label: 'CAD / Design', statuses: ['Fertigungszeichnung', 'Designing'], color: '#a855f7', bg: 'linear-gradient(90deg, #a855f7, #7c3aed)' }
+];
+
+function calculateWeightedProgress(parts) {
+    const total = Array.isArray(parts) ? parts.length : 0;
+    if (total === 0) {
+        return { total: 0, percent: 0, exactPercent: 0, completedCount: 0, inWorkCount: 0, notStartedCount: 0, segments: [] };
+    }
+
+    let weightedSum = 0;
+    let completedCount = 0;
+    let inWorkCount = 0;
+    let notStartedCount = 0;
+
+    parts.forEach(p => {
+        let s = p["Status"] || 'Nicht begonnen';
+        let w = STATUS_PROGRESS_WEIGHTS[s] !== undefined ? STATUS_PROGRESS_WEIGHTS[s] : 0;
+        weightedSum += w;
+        if (['Assembled', 'Fertig montiert'].includes(s)) completedCount++;
+        else if (w > 0) inWorkCount++;
+        else notStartedCount++;
+    });
+
+    const exactPercent = (weightedSum / total) * 100;
+    const segments = PROGRESS_PHASES.map(phase => {
+        let count = 0;
+        let phaseWeightSum = 0;
+        parts.forEach(p => {
+            let s = p["Status"] || 'Nicht begonnen';
+            if (phase.statuses.includes(s)) {
+                count++;
+                phaseWeightSum += (STATUS_PROGRESS_WEIGHTS[s] || 0);
+            }
+        });
+        let widthPct = (phaseWeightSum / total) * 100;
+        return {
+            ...phase,
+            count,
+            widthPct
+        };
+    }).filter(seg => seg.count > 0);
+
+    return {
+        total,
+        percent: Math.round(exactPercent),
+        exactPercent,
+        completedCount,
+        inWorkCount,
+        notStartedCount,
+        segments
+    };
+}
+
 // Dashboard Logic
 function updateDashboard() {
     const totalParts = bauteileData.length;
     if (totalParts === 0) return;
 
-    // 1. Progress
-    const erledigt = bauteileData.filter(b => ['Assembled', 'Fertig montiert'].includes(b["Status"])).length;
-    const percent = Math.round((erledigt / totalParts) * 100);
+    // 1. Weighted Multi-Color Progress
+    const prog = calculateWeightedProgress(bauteileData);
+    document.getElementById('progressPercent').innerText = prog.percent;
 
-    document.getElementById('progressPercent').innerText = percent || 0;
-    document.getElementById('progressBar').style.width = (percent || 0) + '%';
-    document.getElementById('progressDetails').innerText = `${erledigt} von ${totalParts} Bauteilen`;
+    const progressBarBg = document.getElementById('progressBarBg');
+    if (progressBarBg) {
+        if (prog.segments.length === 0) {
+            progressBarBg.innerHTML = `<div class="progress-seg" style="width:0%;"></div>`;
+        } else {
+            progressBarBg.innerHTML = prog.segments.map(seg => {
+                let shareStr = seg.widthPct.toFixed(1).replace('.', ',');
+                let clickStatus = seg.statuses[0].replace(/'/g, "\\'");
+                return `<div class="progress-seg" onclick="openStatusModal('${clickStatus}')" style="width:${seg.widthPct.toFixed(3)}%; background:${seg.bg};" title="${seg.label}: ${seg.count} Bauteil${seg.count === 1 ? '' : 'e'} (+${shareStr}% Gesamtfortschritt)"></div>`;
+            }).join('');
+        }
+    }
+
+    const breakdownEl = document.getElementById('progressBreakdown');
+    if (breakdownEl) {
+        let chipsHtml = prog.segments.map(seg => {
+            let shareStr = seg.widthPct.toFixed(1).replace('.', ',');
+            let clickStatus = seg.statuses[0].replace(/'/g, "\\'");
+            return `<span class="progress-chip" onclick="openStatusModal('${clickStatus}')" style="cursor:pointer;" title="${seg.label}: ${seg.count} Bauteil${seg.count === 1 ? '' : 'e'} (+${shareStr}%)">
+                <span class="progress-dot" style="background:${seg.color};"></span>
+                <span><strong>${seg.count}×</strong> ${seg.label} <span style="opacity:0.75;">(+${shareStr}%)</span></span>
+            </span>`;
+        }).join('');
+        if (prog.notStartedCount > 0) {
+            chipsHtml += `<span class="progress-chip" onclick="openStatusModal('Nicht begonnen')" style="cursor:pointer; opacity:0.65;" title="Noch nicht begonnen (0%)">
+                <span class="progress-dot" style="background:#475569;"></span>
+                <span><strong>${prog.notStartedCount}×</strong> Offen</span>
+            </span>`;
+        }
+        breakdownEl.innerHTML = chipsHtml;
+    }
+
+    const exactStr = prog.exactPercent.toFixed(1).replace('.', ',');
+    document.getElementById('progressDetails').innerText = `${prog.completedCount} von ${totalParts} fertig montiert · ${prog.inWorkCount} in Arbeit/Bestellung (${exactStr}% gewichtet)`;
 
     // 2. Status Breakdown
     const allStatuses = ['Nicht begonnen', 'Designing', 'Fertigungszeichnung', 'Kontrolle', 'Zu bestellen', 'Bestellt', 'In Fertigung', 'In Lieferung', 'Im Lager', 'Assembled', 'Fertig montiert'];

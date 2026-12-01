@@ -205,10 +205,11 @@
                     <div class="widget">
                         <h4><i class="fa-solid fa-chart-pie"></i> Gesamtfortschritt</h4>
                         <div class="progress-container">
-                            <div class="progress-text"><span id="progressPercent">0</span>% Erledigt</div>
-                            <div class="progress-bar-bg">
+                            <div class="progress-text"><span id="progressPercent">0</span>% <span style="font-size:0.95rem; font-weight:500; color:var(--text-muted);">Gesamtfortschritt</span></div>
+                            <div class="progress-bar-bg" id="progressBarBg">
                                 <div id="progressBar" class="progress-bar-fill"></div>
                             </div>
+                            <div id="progressBreakdown" class="progress-breakdown"></div>
                             <div class="progress-details" id="progressDetails">0 von 0 Bauteilen</div>
                         </div>
                     </div>
@@ -605,6 +606,6 @@
         <!-- Injected via JS -->
     </datalist>
 
-    <script src="script.js?v=14"></script>
+    <script src="script.js?v=15"></script>
 </body>
 </html>
