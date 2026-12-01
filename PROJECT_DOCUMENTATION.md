@@ -164,23 +164,18 @@ In `bauteile['Benötigte Normteile']` wird ein JSON-Array serialisiert gespeiche
   - `to_order` (Muss bestellt werden): `totalQty > Bestand + Bestellt`
 
 ### 6.2 Rückwärts- & Vorwärts-Terminberechnung (`calculateDates`)
-Drei Modi:
+Zwei Modi:
 1. **Normalmodus (Rückwärtsrechnung vom globalen Zieltermin `targetDate` - Standard: 01.12.2026):**
    - $dTarget = \text{targetDate}$
    - $dLiefer = dTarget - (\text{Assembly Zeit} + \text{Montage Zeit})$
-   - $dAbschick = dLiefer - \text{Fertigungsdauer / Lieferzeit}$
+   - $dAbschick = dLiefer - \text{Fertigungsdauer}$
    - $dKontrolle = dAbschick - \text{Kontrollzeit \& Puffer}$
-2. **Fixe-Deadline-Modus (`Fixe Deadline` / `Wunsch-Deadline`):**
-   - Das eingegebene Datum ist das **späteste Lieferdatum** ($dLiefer$), Lieferzeit und Kontrolle werden rückwärts eingerechnet:
-   - $dLiefer = \text{Eingegebenes Datum}$
-   - $dAbschick = dLiefer - \text{Fertigungsdauer / Lieferzeit}$
-   - $dKontrolle = dAbschick - \text{Kontrollzeit \& Puffer}$
-   - $dTarget = dLiefer + \text{Assembly Zeit} + \text{Montage Zeit}$ (Vorwärts für Gantt)
-3. **Explizites Bestelldatum (`Bestelldatum` ohne `Fixe Deadline`):**
+2. **Fixer Deadline-Modus (Vorwärtsrechnung):**
+   - Falls ein Bauteil eine explizite Spalte (z. B. `Fixe Deadline` oder `Bestelldatum`) besitzt:
    - $dAbschick = \text{Eingegebenes Datum}$
-   - $dLiefer = dAbschick + \text{Fertigungsdauer / Lieferzeit}$
+   - $dLiefer = dAbschick + \text{Fertigungsdauer}$
    - $dTarget = dLiefer + \text{Assembly Zeit} + \text{Montage Zeit}$
-   - $dKontrolle = dAbschick - \text{Kontrollzeit \& Puffer}$
+   - $dKontrolle = dAbschick - \text{Kontrollzeit}$
 
 ### 6.3 Kritische Bauteile & Ampelsystem
 - **Kritisch (Design):** Status in (`Nicht begonnen`, `Designing`, `Fertigungszeichnung`, `Kontrolle`) und Kontrolldatum liegt innerhalb der nächsten 4 Wochen (oder ist überfällig).

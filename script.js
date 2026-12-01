@@ -364,60 +364,42 @@ function calculateDates(row) {
         let key = keys.find(k => k.toLowerCase().includes(search));
         return key ? parseInt(row[key]) || 0 : 0;
     };
-    let parseDateVal = (val) => {
-        if (!val) return null;
-        let v = val;
-        // Handle potential DD.MM.YYYY format
-        if (typeof v === 'string' && v.includes('.')) {
-            let parts = v.split('.');
-            if (parts.length === 3) v = `${parts[2]}-${parts[1]}-${parts[0]}`;
-        }
-        let d = new Date(v);
-        return !isNaN(d.getTime()) ? d : null;
-    };
     
     let assembly = getVal('assembly');
     let montage = getVal('montage');
     let fertigung = getVal('fertigung');
     let kontrolle = getVal('kontroll');
     
-    // Check for explicit custom deadline (Fixe Deadline = Spät. Lieferdatum)
+    // Check for explicit custom deadline
     let dLiefer, dAbschick, dKontrolle, dTarget;
-    let explicitDeadlineKey = keys.find(k => {
-        let lc = k.toLowerCase();
-        return lc.includes('fixe deadline') || lc.includes('wunsch-deadline') || lc.includes('deadline');
-    });
-    let explicitOrderKey = keys.find(k => k.toLowerCase().includes('bestelldatum'));
+    let explicitDeadlineKey = keys.find(k => k.toLowerCase().includes('fixe deadline') || k.toLowerCase().includes('bestelldatum') || k.toLowerCase().includes('wunsch-deadline') || k.toLowerCase().includes('deadline'));
     
-    let parsedDeadline = explicitDeadlineKey ? parseDateVal(row[explicitDeadlineKey]) : null;
-    let parsedOrderDate = explicitOrderKey ? parseDateVal(row[explicitOrderKey]) : null;
-
-    if (parsedDeadline) {
-        // Fixe Deadline represents Spät. Lieferdatum -> subtract Lieferzeit & Kontrollzeit backward
-        dLiefer = parsedDeadline;
-        
-        dAbschick = new Date(dLiefer);
-        dAbschick.setDate(dAbschick.getDate() - fertigung);
-        
-        dKontrolle = new Date(dAbschick);
-        dKontrolle.setDate(dKontrolle.getDate() - kontrolle);
-        
-        // Forward calculation for Assembly + Montage end
-        dTarget = new Date(dLiefer);
-        dTarget.setDate(dTarget.getDate() + assembly + montage);
-    } else if (parsedOrderDate) {
-        // Explicit order date (Bestelldatum) -> forward from Abschickdatum
-        dAbschick = parsedOrderDate;
-        
-        dLiefer = new Date(dAbschick);
-        dLiefer.setDate(dLiefer.getDate() + fertigung);
-        
-        dTarget = new Date(dLiefer);
-        dTarget.setDate(dTarget.getDate() + assembly + montage);
-        
-        dKontrolle = new Date(dAbschick);
-        dKontrolle.setDate(dKontrolle.getDate() - kontrolle);
-    } else {
+    let validExplicitDate = false;
+    if (explicitDeadlineKey && row[explicitDeadlineKey]) {
+        let val = row[explicitDeadlineKey];
+        // Handle potential DD.MM.YYYY format
+        if (typeof val === 'string' && val.includes('.')) {
+            let parts = val.split('.');
+            if (parts.length === 3) val = `${parts[2]}-${parts[1]}-${parts[0]}`;
+        }
+        dAbschick = new Date(val);
+        if (!isNaN(dAbschick.getTime())) {
+            validExplicitDate = true;
+            
+            // Forward calculation
+            dLiefer = new Date(dAbschick);
+            dLiefer.setDate(dLiefer.getDate() + fertigung);
+            
+            dTarget = new Date(dLiefer);
+            dTarget.setDate(dTarget.getDate() + assembly + montage);
+            
+            // Backward calculation
+            dKontrolle = new Date(dAbschick);
+            dKontrolle.setDate(dKontrolle.getDate() - kontrolle);
+        }
+    }
+    
+    if (!validExplicitDate) {
         // Normal backward calculation from global target date
         dTarget = new Date(targetDate);
         
@@ -975,8 +957,17 @@ function getOrderDate(part, dates) {
         let d = new Date(val);
         if (!isNaN(d.getTime())) return d;
     }
-    if (dates && dates.abschickdatum) return dates.abschickdatum;
-    return calculateDates(part).abschickdatum;
+    let deadlineKey = keys.find(k => k.toLowerCase().includes('fixe deadline') || k.toLowerCase().includes('deadline'));
+    if (deadlineKey && part[deadlineKey]) {
+        let val = part[deadlineKey];
+        if (typeof val === 'string' && val.includes('.')) {
+            let p = val.split('.');
+            if (p.length === 3) val = `${p[2]}-${p[1]}-${p[0]}`;
+        }
+        let d = new Date(val);
+        if (!isNaN(d.getTime())) return d;
+    }
+    return dates ? dates.abschickdatum : new Date();
 }
 
 // Dashboard Logic
