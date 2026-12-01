@@ -195,12 +195,27 @@ async function loadData() {
 
         let fixLieferColName = bColsRaw.find(c => ['Fix Lieferdatum', 'Fixes Lieferdatum', 'Fixe Deadline Lieferung', 'Fixe Deadline Lieferdatum', 'Spätestes Lieferdatum (Fix)', 'Fixes Spät. Lieferdatum'].includes(c)) || 'Fix Lieferdatum';
         let fixAbschickColName = bColsRaw.find(c => ['Fix Abschickdatum', 'Fixes Abschickdatum', 'Fixe Deadline'].includes(c)) || 'Fix Abschickdatum';
-        bauteileColumns = [...bColsRaw];
-        if (!bauteileColumns.includes(fixLieferColName)) {
-            let fdIdx = bauteileColumns.indexOf(fixAbschickColName);
-            if (fdIdx !== -1) bauteileColumns.splice(fdIdx + 1, 0, fixLieferColName);
-            else bauteileColumns.push(fixLieferColName);
-        }
+        let bPref = [
+            'Bauteil-Name',
+            'Baugruppe',
+            'Unterbaugruppe',
+            'Fertiger / Firma',
+            'Verantwortlich',
+            'Dringlichkeit',
+            'Notizen',
+            'Status',
+            'Kontrollzeit & Puffer',
+            'Fertigungsdauer / Lieferzeit',
+            fixAbschickColName,
+            fixLieferColName,
+            'Benötigte Normteile',
+            'Weekly Meeting (langtext)',
+            'Weekly Meeting 2 (langtext)',
+            'Assembly Zeit',
+            'Montage Zeit',
+            'Unterbaugruppen-Status'
+        ];
+        bauteileColumns = [...new Set([...bPref.filter(c => bColsRaw.includes(c) || c === fixLieferColName || c === fixAbschickColName), ...bColsRaw])];
 
         // Hydrate cloud target dates (Rolling Chassis Target & Design Freeze) & Fix Lieferdatum from metadata
         let cloudCfgApplied = false;
@@ -312,6 +327,10 @@ async function loadData() {
                 });
             }
         };
+        if (localStorage.getItem('colOrder_bauteile_ver') !== '2') {
+            localStorage.removeItem('colOrder_bauteile');
+            localStorage.setItem('colOrder_bauteile_ver', '2');
+        }
         applySort('bauteile', bauteileColumns);
         applySort('lieferanten', lieferantenColumns);
         applySort('normteile', normteileColumns);
