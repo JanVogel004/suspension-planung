@@ -259,29 +259,29 @@ table tbody tr:hover:not(.group-header):not(.sub-group-header) {
     background: #293850;
 }
 
-/* Subtle alternating row contrast for Bauteile */
+/* Alternating row contrast for Bauteile */
 #bauteileBody tr.bauteil-row.zebra-odd {
-    background-color: var(--bg-panel);
+    background-color: #162032;
 }
 
 #bauteileBody tr.bauteil-row.zebra-even {
-    background-color: #243146;
+    background-color: #263650;
 }
 
 #bauteileBody tr.bauteil-row.zebra-odd td.sticky-col-main {
-    background-color: var(--bg-panel);
+    background-color: #162032;
 }
 
 #bauteileBody tr.bauteil-row.zebra-even td.sticky-col-main {
-    background-color: #243146;
+    background-color: #263650;
 }
 
 #bauteileBody tr.bauteil-row:hover {
-    background-color: #2b3b54 !important;
+    background-color: #304463 !important;
 }
 
 #bauteileBody tr.bauteil-row:hover td.sticky-col-main {
-    background-color: #2b3b54 !important;
+    background-color: #304463 !important;
 }
 
 #bauteileBody tr.group-header {
