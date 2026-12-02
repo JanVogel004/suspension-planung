@@ -259,28 +259,34 @@ table tbody tr:hover:not(.group-header):not(.sub-group-header) {
     background: #293850;
 }
 
-/* Alternating row contrast for Bauteile */
-#bauteileBody tr.bauteil-row.zebra-odd {
+/* Alternating row contrast for Bauteile & Lieferanten */
+#bauteileBody tr.bauteil-row.zebra-odd,
+#lieferantenBody tr.lieferant-row.zebra-odd {
     background-color: #162032;
 }
 
-#bauteileBody tr.bauteil-row.zebra-even {
+#bauteileBody tr.bauteil-row.zebra-even,
+#lieferantenBody tr.lieferant-row.zebra-even {
     background-color: #263650;
 }
 
-#bauteileBody tr.bauteil-row.zebra-odd td.sticky-col-main {
+#bauteileBody tr.bauteil-row.zebra-odd td.sticky-col-main,
+#lieferantenBody tr.lieferant-row.zebra-odd td.sticky-col-main {
     background-color: #162032;
 }
 
-#bauteileBody tr.bauteil-row.zebra-even td.sticky-col-main {
+#bauteileBody tr.bauteil-row.zebra-even td.sticky-col-main,
+#lieferantenBody tr.lieferant-row.zebra-even td.sticky-col-main {
     background-color: #263650;
 }
 
-#bauteileBody tr.bauteil-row:hover {
+#bauteileBody tr.bauteil-row:hover,
+#lieferantenBody tr.lieferant-row:hover {
     background-color: #304463 !important;
 }
 
-#bauteileBody tr.bauteil-row:hover td.sticky-col-main {
+#bauteileBody tr.bauteil-row:hover td.sticky-col-main,
+#lieferantenBody tr.lieferant-row:hover td.sticky-col-main {
     background-color: #304463 !important;
 }
 

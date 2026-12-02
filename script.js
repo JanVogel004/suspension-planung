@@ -1102,6 +1102,7 @@ function renderLieferanten() {
     });
 
     let currentTyp = '__NONE__';
+    let lRowIdx = 0;
     sorted.forEach(({row, index}) => {
         let typ = row['Typ'] || '';
         let currentSaison = row['Status Saison'] || '';
@@ -1109,6 +1110,7 @@ function renderLieferanten() {
         
         if (typ !== currentTyp) {
             currentTyp = typ;
+            lRowIdx = 0;
             const hiddenColsCount = lieferantenColumns.includes('Typ') ? 1 : 0;
             const colCount = lieferantenColumns.length - hiddenColsCount + 2; // +2 for computed col + delete
             const headerTr = document.createElement('tr');
@@ -1148,6 +1150,8 @@ function renderLieferanten() {
             tbody.appendChild(headerTr);
         }
         const tr = document.createElement('tr');
+        tr.className = 'lieferant-row ' + (lRowIdx % 2 === 0 ? 'zebra-odd' : 'zebra-even');
+        lRowIdx++;
         tr.setAttribute('data-sponsor-status', currentSaison);
         tr.setAttribute('data-sponsor-confirmed', isConfirmed ? 'true' : 'false');
         tr.setAttribute('data-typ', typ);
@@ -3084,6 +3088,7 @@ window.filterLieferanten = function() {
     let trs = tbody.getElementsByTagName("tr");
     let currentGroupHeader = null;
     let anyVisibleInGroup = false;
+    let zebraIdx = 0;
 
     for (let i = 0; i < trs.length; i++) {
         let tr = trs[i];
@@ -3093,6 +3098,7 @@ window.filterLieferanten = function() {
             }
             currentGroupHeader = tr;
             anyVisibleInGroup = false;
+            zebraIdx = 0;
         } else {
             let rawStatus = tr.getAttribute('data-sponsor-status');
             let rowStatus = normalizeSaisonStatus(rawStatus);
@@ -3136,6 +3142,9 @@ window.filterLieferanten = function() {
             
             if (filter === '' || text.indexOf(filter) > -1) {
                 tr.style.display = "";
+                tr.classList.remove('zebra-odd', 'zebra-even');
+                tr.classList.add(zebraIdx % 2 === 0 ? 'zebra-odd' : 'zebra-even');
+                zebraIdx++;
                 anyVisibleInGroup = true;
             } else {
                 tr.style.display = "none";
