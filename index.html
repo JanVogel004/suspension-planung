@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Suspension Fertigungsplanung</title>
-    <link rel="stylesheet" href="style.css?v=6">
+    <title>CTM Suspension Fertigungsplanung</title>
+    <link rel="icon" type="image/svg+xml" href="assets/ctm-logo.svg">
+    <link rel="stylesheet" href="style.css?v=7">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
@@ -178,8 +179,11 @@
     <div class="app-container">
         <header class="top-nav">
             <div class="logo">
-                <i class="fa-solid fa-layer-group"></i>
-                <h2>SUSPENSION PLANUNG</h2>
+                <img src="assets/ctm-logo.svg" alt="CTM Logo" class="nav-ctm-logo">
+                <div class="logo-text">
+                    <h2>SUSPENSION PLANUNG</h2>
+                    <span class="logo-sub">CAMPUS TIROL MOTORSPORT</span>
+                </div>
             </div>
             <div class="tabs">
                 <button class="tab-btn active" onclick="switchTab('home')"><i class="fa-solid fa-house"></i> Dashboard</button>
@@ -202,11 +206,31 @@
         <main class="content-area">
             <!-- Home Dashboard Tab -->
             <section id="home" class="tab-content active">
-                <div class="toolbar">
-                    <h3>Projekt Übersicht</h3>
+                <div class="ctm-hero-banner">
+                    <div class="ctm-hero-left">
+                        <img src="assets/ctm-logo.svg" alt="CTM" class="ctm-hero-logo">
+                        <div>
+                            <div class="ctm-hero-kicker">CAMPUS TIROL MOTORSPORT &middot; FAHRWERK</div>
+                            <h3>Suspension Projekt Übersicht</h3>
+                        </div>
+                    </div>
+                    <div class="ctm-hero-right">
+                        <svg class="ctm-damper-svg" viewBox="0 0 180 44" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                            <circle cx="14" cy="22" r="6" stroke="#70ed47" stroke-width="2" opacity="0.8"/>
+                            <circle cx="14" cy="22" r="2.2" fill="#70ed47"/>
+                            <line x1="20" y1="22" x2="42" y2="22" stroke="#94a3b8" stroke-width="2.5"/>
+                            <rect x="42" y="13" width="16" height="18" rx="3" stroke="#70ed47" stroke-width="1.8" fill="rgba(112,237,71,0.08)"/>
+                            <path d="M58 14 L66 30 L74 14 L82 30 L90 14 L98 30 L106 14 L114 30 L122 14" stroke="#70ed47" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <rect x="122" y="11" width="22" height="22" rx="3" stroke="#38bdf8" stroke-width="1.8" fill="rgba(56,189,248,0.08)"/>
+                            <line x1="144" y1="22" x2="160" y2="22" stroke="#94a3b8" stroke-width="2.5"/>
+                            <circle cx="166" cy="22" r="6" stroke="#38bdf8" stroke-width="2" opacity="0.85"/>
+                            <circle cx="166" cy="22" r="2.2" fill="#38bdf8"/>
+                        </svg>
+                        <span class="ctm-hero-tag"><i class="fa-solid fa-gauge-high"></i> SUSPENSION COCKPIT</span>
+                    </div>
                 </div>
                 <div class="dashboard-grid">
-                    <div class="widget">
+                    <div class="widget widget-brand-mark">
                         <h4><i class="fa-solid fa-chart-pie"></i> Gesamtfortschritt</h4>
                         <div class="progress-container">
                             <div class="progress-text"><span id="progressPercent">0</span>% <span style="font-size:0.95rem; font-weight:500; color:var(--text-muted);">Gesamtfortschritt</span></div>
