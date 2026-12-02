@@ -48,6 +48,53 @@ function getAuthHeaders() {
 let bauteileData = [];
 let bauteileColumns = [];
 let supabaseBauteileColumns = [];
+let collapsedBaugruppen = new Set();
+try {
+    let savedCollapsed = JSON.parse(localStorage.getItem('collapsed_baugruppen') || '[]');
+    if (Array.isArray(savedCollapsed)) collapsedBaugruppen = new Set(savedCollapsed);
+} catch (e) {}
+
+function saveCollapsedBaugruppen() {
+    try {
+        localStorage.setItem('collapsed_baugruppen', JSON.stringify([...collapsedBaugruppen]));
+    } catch (e) {}
+}
+
+window.toggleBaugruppe = function(groupName) {
+    if (collapsedBaugruppen.has(groupName)) {
+        collapsedBaugruppen.delete(groupName);
+    } else {
+        collapsedBaugruppen.add(groupName);
+    }
+    saveCollapsedBaugruppen();
+    updateToggleAllGroupsBtn();
+    filterBauteile();
+};
+
+window.toggleAllBaugruppen = function() {
+    const allGroups = [...new Set(bauteileData.map(b => b["Baugruppe"] || 'Sonstiges'))];
+    const allCollapsed = allGroups.length > 0 && allGroups.every(g => collapsedBaugruppen.has(g));
+    if (allCollapsed) {
+        collapsedBaugruppen.clear();
+    } else {
+        allGroups.forEach(g => collapsedBaugruppen.add(g));
+    }
+    saveCollapsedBaugruppen();
+    updateToggleAllGroupsBtn();
+    filterBauteile();
+};
+
+function updateToggleAllGroupsBtn() {
+    const btn = document.getElementById('toggleAllGroupsBtn');
+    if (!btn) return;
+    const allGroups = [...new Set(bauteileData.map(b => b["Baugruppe"] || 'Sonstiges'))];
+    const allCollapsed = allGroups.length > 0 && allGroups.every(g => collapsedBaugruppen.has(g));
+    if (allCollapsed) {
+        btn.innerHTML = `<i class="fa-solid fa-expand"></i> Alle aufklappen`;
+    } else {
+        btn.innerHTML = `<i class="fa-solid fa-compress"></i> Alle zuklappen`;
+    }
+}
 let lieferantenData = [];
 let lieferantenColumns = [];
 let supabaseLieferantenColumns = [];
@@ -726,8 +773,15 @@ function renderBauteile() {
         return nA.localeCompare(nB);
     });
     
+    const groupCounts = {};
+    sortedData.forEach(({row}) => {
+        let g = row["Baugruppe"] || 'Sonstiges';
+        groupCounts[g] = (groupCounts[g] || 0) + 1;
+    });
+
     let currentGroup = null;
     let currentSubGroup = null;
+    let subRowIdx = 0;
 
     sortedData.forEach(({row, index}) => {
         let group = row["Baugruppe"] || 'Sonstiges';
@@ -736,15 +790,23 @@ function renderBauteile() {
         if (group !== currentGroup) {
             currentGroup = group;
             currentSubGroup = null; // force subgroup refresh
-            // Inject Baugruppe Header
+            subRowIdx = 0;
+            // Inject Baugruppe Header (collapsible)
             const headerTr = document.createElement('tr');
-            headerTr.className = 'group-header';
-            headerTr.innerHTML = `<td colspan="100%"><div class="sticky-group-header"><i class="fa-solid fa-layer-group" style="margin-right:8px;"></i> ${currentGroup}</div></td>`;
+            const isCollapsed = collapsedBaugruppen.has(currentGroup);
+            headerTr.className = 'group-header' + (isCollapsed ? ' is-collapsed' : '');
+            headerTr.setAttribute('data-group', currentGroup);
+            const gName = currentGroup;
+            const gCount = groupCounts[gName] || 0;
+            headerTr.onclick = () => toggleBaugruppe(gName);
+            headerTr.title = 'Klicken zum Ein- oder Ausklappen';
+            headerTr.innerHTML = `<td colspan="100%"><div class="sticky-group-header"><i class="fa-solid fa-chevron-down group-chevron"></i><i class="fa-solid fa-layer-group" style="margin-right:8px;"></i> ${currentGroup} <span style="font-size:0.78rem; font-weight:500; color:var(--text-muted); margin-left:8px; letter-spacing:0;">(${gCount} Bauteil${gCount === 1 ? '' : 'e'})</span></div></td>`;
             tbody.appendChild(headerTr);
         }
 
         if (subGroup !== currentSubGroup) {
             currentSubGroup = subGroup;
+            subRowIdx = 0;
             let aZeit = row["Assembly Zeit"] || 0;
             let mZeit = row["Montage Zeit"] || 0;
             let uStatus = row["Unterbaugruppen-Status"] || 'Ausstehend';
@@ -762,6 +824,7 @@ function renderBauteile() {
 
             const uHeaderTr = document.createElement('tr');
             uHeaderTr.className = 'sub-group-header';
+            uHeaderTr.setAttribute('data-group', currentGroup);
             uHeaderTr.style.backgroundColor = 'var(--bg-main)';
             uHeaderTr.innerHTML = `<td colspan="100%"><div class="sticky-sub-group-header" style="display:inline-flex; align-items:center; gap: 20px; padding-left: 20px; border-bottom: 1px solid var(--border); padding-top:5px; padding-bottom:5px;">
                 <span style="font-weight:600; font-size:0.9rem; color:var(--text-main); display:inline-flex; align-items:center; gap:8px;"><i class="fa-solid fa-folder-tree" style="margin-right:2px; color:var(--primary);"></i> ${currentSubGroup} ${subBadge}</span>
@@ -780,6 +843,9 @@ function renderBauteile() {
         }
 
         const tr = document.createElement('tr');
+        tr.className = 'bauteil-row ' + (subRowIdx % 2 === 0 ? 'zebra-odd' : 'zebra-even');
+        tr.setAttribute('data-group', currentGroup);
+        subRowIdx++;
         let html = '';
         
         bauteileColumns.forEach(col => {
@@ -889,11 +955,9 @@ function renderBauteile() {
         tr.innerHTML = html;
         tbody.appendChild(tr);
     });
-    // Re-apply active search filter after every re-render
-    let searchInput = document.getElementById('bauteileSearch');
-    if (searchInput && searchInput.value.trim() !== '') {
-        filterBauteile();
-    }
+    // Apply collapsed groups, zebra contrast, and active search filter
+    updateToggleAllGroupsBtn();
+    filterBauteile();
 }
 
 function isStandardLCol(col) {
@@ -2989,8 +3053,7 @@ window.filterLieferanten = function() {
 };
 window.filterBauteile = function() {
     let input = document.getElementById("bauteileSearch");
-    if (!input) return;
-    let filter = input.value.toLowerCase();
+    let filter = input ? input.value.toLowerCase().trim() : '';
     let tbody = document.getElementById("bauteileBody");
     if (!tbody) return;
     
@@ -2998,30 +3061,68 @@ window.filterBauteile = function() {
     
     let currentGroupHeader = null;
     let currentSubGroupHeader = null;
+    let currentGroupCollapsed = false;
     let anyVisibleInGroup = false;
     let anyVisibleInSubGroup = false;
+    let zebraIdx = 0;
+
+    const finalizeHeaders = () => {
+        if (currentSubGroupHeader) {
+            if (filter === '') {
+                currentSubGroupHeader.style.display = currentGroupCollapsed ? "none" : "";
+            } else {
+                currentSubGroupHeader.style.display = anyVisibleInSubGroup ? "" : "none";
+            }
+        }
+        if (currentGroupHeader) {
+            if (filter === '') {
+                currentGroupHeader.style.display = "";
+                currentGroupHeader.classList.toggle('is-collapsed', currentGroupCollapsed);
+            } else {
+                currentGroupHeader.style.display = anyVisibleInGroup ? "" : "none";
+                currentGroupHeader.classList.remove('is-collapsed');
+            }
+        }
+    };
 
     for (let i = 0; i < trs.length; i++) {
         let tr = trs[i];
         
         if (tr.classList.contains('group-header')) {
-            if (currentSubGroupHeader) {
-                currentSubGroupHeader.style.display = (filter === '' || anyVisibleInSubGroup) ? "" : "none";
-            }
-            if (currentGroupHeader) {
-                currentGroupHeader.style.display = (filter === '' || anyVisibleInGroup) ? "" : "none";
-            }
+            finalizeHeaders();
             currentGroupHeader = tr;
             currentSubGroupHeader = null;
+            let gName = tr.getAttribute('data-group') || '';
+            currentGroupCollapsed = collapsedBaugruppen.has(gName);
             anyVisibleInGroup = false;
             anyVisibleInSubGroup = false;
+            zebraIdx = 0;
         } else if (tr.classList.contains('sub-group-header')) {
             if (currentSubGroupHeader) {
-                currentSubGroupHeader.style.display = (filter === '' || anyVisibleInSubGroup) ? "" : "none";
+                if (filter === '') {
+                    currentSubGroupHeader.style.display = currentGroupCollapsed ? "none" : "";
+                } else {
+                    currentSubGroupHeader.style.display = anyVisibleInSubGroup ? "" : "none";
+                }
             }
             currentSubGroupHeader = tr;
             anyVisibleInSubGroup = false;
+            zebraIdx = 0;
         } else {
+            if (filter === '') {
+                if (currentGroupCollapsed) {
+                    tr.style.display = "none";
+                } else {
+                    tr.style.display = "";
+                    tr.classList.remove('zebra-odd', 'zebra-even');
+                    tr.classList.add(zebraIdx % 2 === 0 ? 'zebra-odd' : 'zebra-even');
+                    zebraIdx++;
+                    anyVisibleInGroup = true;
+                    anyVisibleInSubGroup = true;
+                }
+                continue;
+            }
+
             let inputs = tr.getElementsByTagName("input");
             let selects = tr.getElementsByTagName("select");
             let textareas = tr.getElementsByTagName("textarea");
@@ -3043,6 +3144,9 @@ window.filterBauteile = function() {
             
             if (isMatch) {
                 tr.style.display = "";
+                tr.classList.remove('zebra-odd', 'zebra-even');
+                tr.classList.add(zebraIdx % 2 === 0 ? 'zebra-odd' : 'zebra-even');
+                zebraIdx++;
                 anyVisibleInGroup = true;
                 anyVisibleInSubGroup = true;
             } else {
@@ -3050,12 +3154,7 @@ window.filterBauteile = function() {
             }
         }
     }
-    if (currentSubGroupHeader) {
-        currentSubGroupHeader.style.display = (filter === '' || anyVisibleInSubGroup) ? "" : "none";
-    }
-    if (currentGroupHeader) {
-        currentGroupHeader.style.display = (filter === '' || anyVisibleInGroup) ? "" : "none";
-    }
+    finalizeHeaders();
 };
 
 // --- TEXT EDITOR MODAL ---

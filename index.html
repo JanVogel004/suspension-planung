@@ -397,8 +397,9 @@
             <section id="planung" class="tab-content">
                 <div class="toolbar">
                     <h3>Interaktives Planungs-Dashboard</h3>
-                    <div class="toolbar-actions">
-                        <input type="search" id="bauteileSearch" placeholder="Suchen..." onsearch="filterBauteile()" onkeyup="filterBauteile()" style="padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-main); margin-right: 15px;">
+                    <div class="toolbar-actions" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <input type="search" id="bauteileSearch" placeholder="Suchen..." onsearch="filterBauteile()" onkeyup="filterBauteile()" style="padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-main);">
+                        <button class="add-btn" id="toggleAllGroupsBtn" onclick="toggleAllBaugruppen()" style="background: var(--bg-dark); border: 1px solid var(--border); color: var(--text-muted);" title="Alle Baugruppen ein- oder ausklappen"><i class="fa-solid fa-compress"></i> Alle zuklappen</button>
                         <button class="add-btn add-col-btn" onclick="addBauteilColumn()" style="display:none !important;"><i class="fa-solid fa-table-columns"></i> Spalte ergänzen</button>
                         <button class="add-btn" onclick="addBauteilRow()"><i class="fa-solid fa-plus"></i> Neues Bauteil</button>
                     </div>
@@ -606,6 +607,6 @@
         <!-- Injected via JS -->
     </datalist>
 
-    <script src="script.js?v=18"></script>
+    <script src="script.js?v=19"></script>
 </body>
 </html>
