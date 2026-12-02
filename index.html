@@ -219,7 +219,7 @@
                             <div class="critical-number" id="criticalNumber" style="font-size:2.2rem; font-weight:800; color:var(--danger); line-height:1; margin-bottom:0;">0</div>
                             <div style="text-align:right;">
                                 <div class="critical-text" style="color:var(--text-muted); font-size:0.75rem;">Überfällig & ≤ 7 Tage</div>
-                                <a href="javascript:void(0)" onclick="switchTab('planung'); setTimeout(()=>{ let i=document.getElementById('bauteileSearch'); if(i){ i.value='#kritisch'; filterBauteile(); } }, 100);" style="color:var(--primary); font-size:0.75rem; text-decoration:none; border-bottom:1px dashed currentcolor;" title="Alle kritischen Bauteile in der Tabelle anzeigen">In Planung filtern &rarr;</a>
+                                <a href="javascript:void(0)" onclick="switchTab('planung'); setBauteilQuickFilter('crit');" style="color:var(--primary); font-size:0.75rem; text-decoration:none; border-bottom:1px dashed currentcolor;" title="Alle kritischen Bauteile in der Tabelle anzeigen">In Planung filtern &rarr;</a>
                             </div>
                         </div>
                         <div id="criticalList" style="display:flex; flex-direction:column; gap:6px; max-height:170px; overflow-y:auto; padding-right:2px;">
@@ -396,12 +396,24 @@
 <!-- Bauteile Planung Tab -->
             <section id="planung" class="tab-content">
                 <div class="toolbar">
-                    <h3>Interaktives Planungs-Dashboard</h3>
-                    <div class="toolbar-actions" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                        <input type="search" id="bauteileSearch" placeholder="Suchen..." onsearch="filterBauteile()" onkeyup="filterBauteile()" style="padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-main);">
-                        <button class="add-btn" id="toggleAllGroupsBtn" onclick="toggleAllBaugruppen()" style="background: var(--bg-dark); border: 1px solid var(--border); color: var(--text-muted);" title="Alle Baugruppen ein- oder ausklappen"><i class="fa-solid fa-compress"></i> Alle zuklappen</button>
+                    <div class="planung-filter-bar">
+                        <div class="filter-pills" id="bauteileFilterPills">
+                            <button class="pill-btn active" id="filterPartAll" onclick="setBauteilQuickFilter('all')">Alle</button>
+                            <button class="pill-btn" id="filterPartCrit" onclick="setBauteilQuickFilter('crit')" style="color:#f87171;"><i class="fa-solid fa-triangle-exclamation"></i> Kritisch</button>
+                            <button class="pill-btn" id="filterPartCad" onclick="setBauteilQuickFilter('cad')" style="color:#c084fc;"><i class="fa-solid fa-pen-ruler"></i> CAD</button>
+                            <button class="pill-btn" id="filterPartOrder" onclick="setBauteilQuickFilter('order')" style="color:#facc15;"><i class="fa-solid fa-cart-shopping"></i> Bestellen</button>
+                            <button class="pill-btn" id="filterPartProd" onclick="setBauteilQuickFilter('prod')" style="color:#60a5fa;"><i class="fa-solid fa-gears"></i> Fertigung</button>
+                            <button class="pill-btn" id="filterPartDone" onclick="setBauteilQuickFilter('done')" style="color:#34d399;"><i class="fa-solid fa-box-open"></i> Lager / Fertig</button>
+                        </div>
+                        <select id="bauteileOwnerFilter" class="compact-owner-select" onchange="setBauteilOwnerFilter(this.value)" title="Nach Verantwortlichem filtern">
+                            <option value="">👤 Alle Personen</option>
+                        </select>
+                    </div>
+                    <div class="toolbar-actions" style="display:flex; align-items:center; gap:8px; flex-wrap:nowrap;">
+                        <input type="search" id="bauteileSearch" placeholder="Suchen..." onsearch="filterBauteile()" onkeyup="filterBauteile()" style="width: 170px; min-width: 120px; padding: 6px 10px; font-size: 0.82rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-main);">
+                        <button class="add-btn" id="toggleAllGroupsBtn" onclick="toggleAllBaugruppen()" style="padding: 6px 10px; font-size: 0.8rem; white-space: nowrap; background: var(--bg-dark); border: 1px solid var(--border); color: var(--text-muted);" title="Alle Baugruppen ein- oder ausklappen"><i class="fa-solid fa-compress"></i> Alle zuklappen</button>
                         <button class="add-btn add-col-btn" onclick="addBauteilColumn()" style="display:none !important;"><i class="fa-solid fa-table-columns"></i> Spalte ergänzen</button>
-                        <button class="add-btn" onclick="addBauteilRow()"><i class="fa-solid fa-plus"></i> Neues Bauteil</button>
+                        <button class="add-btn" onclick="addBauteilRow()" style="padding: 6px 12px; font-size: 0.8rem; white-space: nowrap;"><i class="fa-solid fa-plus"></i> Neues Bauteil</button>
                     </div>
                 </div>
                 <div class="table-container">
@@ -607,6 +619,6 @@
         <!-- Injected via JS -->
     </datalist>
 
-    <script src="script.js?v=19"></script>
+    <script src="script.js?v=20"></script>
 </body>
 </html>

@@ -99,8 +99,45 @@ let lieferantenData = [];
 let lieferantenColumns = [];
 let supabaseLieferantenColumns = [];
 let currentSponsorFilter = 'all';
+let currentBauteilQuickFilter = 'all';
+let currentBauteilOwnerFilter = '';
 let normteileData = [];
 let normteileColumns = [];
+
+window.setBauteilQuickFilter = function(filter) {
+    currentBauteilQuickFilter = filter || 'all';
+    const map = {
+        all: 'filterPartAll',
+        crit: 'filterPartCrit',
+        cad: 'filterPartCad',
+        order: 'filterPartOrder',
+        prod: 'filterPartProd',
+        done: 'filterPartDone'
+    };
+    const pillsContainer = document.getElementById('bauteileFilterPills');
+    if (pillsContainer) {
+        pillsContainer.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+    }
+    const activeBtn = document.getElementById(map[currentBauteilQuickFilter]);
+    if (activeBtn) activeBtn.classList.add('active');
+    filterBauteile();
+};
+
+window.setBauteilOwnerFilter = function(owner) {
+    currentBauteilOwnerFilter = owner || '';
+    filterBauteile();
+};
+
+function updateBauteileOwnerSuggestions() {
+    const sel = document.getElementById('bauteileOwnerFilter');
+    if (!sel) return;
+    const owners = [...new Set(bauteileData.map(b => (b['Verantwortlich'] || '').trim()).filter(v => v !== ''))].sort((a, b) => a.localeCompare(b));
+    let html = `<option value="">👤 Alle Personen</option>`;
+    owners.forEach(o => {
+        html += `<option value="${o.replace(/"/g, '&quot;')}" ${currentBauteilOwnerFilter === o ? 'selected' : ''}>👤 ${o}</option>`;
+    });
+    sel.innerHTML = html;
+}
 
 function stripBauteilNotizenMeta(notes) {
     return (notes || '')
@@ -701,11 +738,58 @@ function partialUpdateBauteile(index) {
     if (tr) {
         if (getPartCriticalInfo(row, dates)) tr.setAttribute('data-critical', 'true');
         else tr.removeAttribute('data-critical');
+        tr.setAttribute('data-owner', (row['Verantwortlich'] || '').trim());
     }
+
+    let gName = row["Baugruppe"] || 'Sonstiges';
+    const tbody = document.getElementById('bauteileBody');
+    if (tbody) {
+        let gHeader = [...tbody.querySelectorAll('tr.group-header')].find(h => h.getAttribute('data-group') === gName);
+        if (gHeader) {
+            let sumSpan = gHeader.querySelector('.baugruppe-summary');
+            if (sumSpan) sumSpan.outerHTML = buildBaugruppeSummaryHtml(gName);
+        }
+    }
+    updateBauteileOwnerSuggestions();
 
     // Update dashboard and gantt chart since they don't disrupt user focus
     updateDashboard();
     if(typeof renderGanttChart === 'function') renderGanttChart();
+}
+
+function buildBaugruppeSummaryHtml(groupName) {
+    const groupParts = bauteileData.filter(b => (b["Baugruppe"] || 'Sonstiges') === groupName);
+    const total = groupParts.length;
+    const prog = calculateWeightedProgress(groupParts);
+    const inLagerCount = groupParts.filter(p => ['Im Lager', 'Assembled', 'Fertig montiert'].includes(p["Status"])).length;
+    let critCount = 0;
+    groupParts.forEach(p => {
+        if (getPartCriticalInfo(p, calculateDates(p))) critCount++;
+    });
+
+    const barSegs = prog.segments.map(seg =>
+        `<span style="width:${seg.widthPct.toFixed(2)}%; height:100%; background:${seg.color}; display:block;"></span>`
+    ).join('');
+
+    let critBadge = critCount > 0
+        ? `<span class="baugruppe-pill" style="background:rgba(239,68,68,0.18); color:#f87171; border:1px solid rgba(239,68,68,0.38);" title="${critCount} kritische Bauteile (überfällig oder ≤ 7 Tage)"><i class="fa-solid fa-triangle-exclamation"></i> ${critCount} kritisch</span>`
+        : '';
+
+    let lagerBadge = '';
+    if (total > 0 && inLagerCount === total) {
+        lagerBadge = `<span class="baugruppe-pill" style="background:rgba(16,185,129,0.18); color:#34d399; border:1px solid rgba(16,185,129,0.38);"><i class="fa-solid fa-circle-check"></i> ${inLagerCount}/${total} im Lager</span>`;
+    } else if (inLagerCount > 0) {
+        lagerBadge = `<span class="baugruppe-pill" style="background:rgba(6,182,212,0.16); color:#22d3ee; border:1px solid rgba(6,182,212,0.35);"><i class="fa-solid fa-box"></i> ${inLagerCount}/${total} im Lager</span>`;
+    } else {
+        lagerBadge = `<span style="color:var(--text-muted); font-weight:500;">(${total} Bauteil${total === 1 ? '' : 'e'})</span>`;
+    }
+
+    return `<span class="baugruppe-summary">
+        <span class="baugruppe-mini-bar" title="${prog.percent}% Gesamtfortschritt in dieser Baugruppe">${barSegs}</span>
+        <span style="color:var(--text-main);">${prog.percent}%</span>
+        ${critBadge}
+        ${lagerBadge}
+    </span>`;
 }
 
 // Rendering
@@ -773,12 +857,6 @@ function renderBauteile() {
         return nA.localeCompare(nB);
     });
     
-    const groupCounts = {};
-    sortedData.forEach(({row}) => {
-        let g = row["Baugruppe"] || 'Sonstiges';
-        groupCounts[g] = (groupCounts[g] || 0) + 1;
-    });
-
     let currentGroup = null;
     let currentSubGroup = null;
     let subRowIdx = 0;
@@ -797,10 +875,9 @@ function renderBauteile() {
             headerTr.className = 'group-header' + (isCollapsed ? ' is-collapsed' : '');
             headerTr.setAttribute('data-group', currentGroup);
             const gName = currentGroup;
-            const gCount = groupCounts[gName] || 0;
             headerTr.onclick = () => toggleBaugruppe(gName);
             headerTr.title = 'Klicken zum Ein- oder Ausklappen';
-            headerTr.innerHTML = `<td colspan="100%"><div class="sticky-group-header"><i class="fa-solid fa-chevron-down group-chevron"></i><i class="fa-solid fa-layer-group" style="margin-right:8px;"></i> ${currentGroup} <span style="font-size:0.78rem; font-weight:500; color:var(--text-muted); margin-left:8px; letter-spacing:0;">(${gCount} Bauteil${gCount === 1 ? '' : 'e'})</span></div></td>`;
+            headerTr.innerHTML = `<td colspan="100%"><div class="sticky-group-header"><i class="fa-solid fa-chevron-down group-chevron"></i><i class="fa-solid fa-layer-group" style="margin-right:8px;"></i> ${currentGroup} ${buildBaugruppeSummaryHtml(gName)}</div></td>`;
             tbody.appendChild(headerTr);
         }
 
@@ -947,6 +1024,7 @@ function renderBauteile() {
         let s = row["Status"] || 'Nicht begonnen';
         if (getPartCriticalInfo(row, d)) tr.setAttribute('data-critical', 'true');
         tr.setAttribute('data-status', s);
+        tr.setAttribute('data-owner', (row["Verantwortlich"] || '').trim());
 
         if (row['Status'] === 'Fertig montiert') {
             tr.style.opacity = '0.4';
@@ -955,7 +1033,8 @@ function renderBauteile() {
         tr.innerHTML = html;
         tbody.appendChild(tr);
     });
-    // Apply collapsed groups, zebra contrast, and active search filter
+    // Apply collapsed groups, zebra contrast, owner filter options, and active filters
+    updateBauteileOwnerSuggestions();
     updateToggleAllGroupsBtn();
     filterBauteile();
 }
@@ -2532,6 +2611,14 @@ function undo() {
 // Search functionality
 window.jumpToBauteil = function(name) {
     switchTab('planung');
+    currentBauteilQuickFilter = 'all';
+    currentBauteilOwnerFilter = '';
+    const pillsContainer = document.getElementById('bauteileFilterPills');
+    if (pillsContainer) pillsContainer.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+    const allBtn = document.getElementById('filterPartAll');
+    if (allBtn) allBtn.classList.add('active');
+    const ownerSel = document.getElementById('bauteileOwnerFilter');
+    if (ownerSel) ownerSel.value = '';
     let searchInput = document.getElementById('bauteileSearch');
     if (searchInput) {
         searchInput.value = name;
@@ -2541,6 +2628,14 @@ window.jumpToBauteil = function(name) {
 
 window.filterByStatus = function(status) {
     switchTab('planung');
+    currentBauteilQuickFilter = 'all';
+    currentBauteilOwnerFilter = '';
+    const pillsContainer = document.getElementById('bauteileFilterPills');
+    if (pillsContainer) pillsContainer.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+    const allBtn = document.getElementById('filterPartAll');
+    if (allBtn) allBtn.classList.add('active');
+    const ownerSel = document.getElementById('bauteileOwnerFilter');
+    if (ownerSel) ownerSel.value = '';
     let searchInput = document.getElementById('bauteileSearch');
     if (searchInput) {
         searchInput.value = `#status:${status}`;
@@ -3054,6 +3149,10 @@ window.filterLieferanten = function() {
 window.filterBauteile = function() {
     let input = document.getElementById("bauteileSearch");
     let filter = input ? input.value.toLowerCase().trim() : '';
+    let qFilter = currentBauteilQuickFilter || 'all';
+    let oFilter = (currentBauteilOwnerFilter || '').toLowerCase().trim();
+    let hasActiveFilter = filter !== '' || qFilter !== 'all' || oFilter !== '';
+
     let tbody = document.getElementById("bauteileBody");
     if (!tbody) return;
     
@@ -3068,14 +3167,14 @@ window.filterBauteile = function() {
 
     const finalizeHeaders = () => {
         if (currentSubGroupHeader) {
-            if (filter === '') {
+            if (!hasActiveFilter) {
                 currentSubGroupHeader.style.display = currentGroupCollapsed ? "none" : "";
             } else {
                 currentSubGroupHeader.style.display = anyVisibleInSubGroup ? "" : "none";
             }
         }
         if (currentGroupHeader) {
-            if (filter === '') {
+            if (!hasActiveFilter) {
                 currentGroupHeader.style.display = "";
                 currentGroupHeader.classList.toggle('is-collapsed', currentGroupCollapsed);
             } else {
@@ -3099,7 +3198,7 @@ window.filterBauteile = function() {
             zebraIdx = 0;
         } else if (tr.classList.contains('sub-group-header')) {
             if (currentSubGroupHeader) {
-                if (filter === '') {
+                if (!hasActiveFilter) {
                     currentSubGroupHeader.style.display = currentGroupCollapsed ? "none" : "";
                 } else {
                     currentSubGroupHeader.style.display = anyVisibleInSubGroup ? "" : "none";
@@ -3109,7 +3208,7 @@ window.filterBauteile = function() {
             anyVisibleInSubGroup = false;
             zebraIdx = 0;
         } else {
-            if (filter === '') {
+            if (!hasActiveFilter) {
                 if (currentGroupCollapsed) {
                     tr.style.display = "none";
                 } else {
@@ -3123,26 +3222,41 @@ window.filterBauteile = function() {
                 continue;
             }
 
-            let inputs = tr.getElementsByTagName("input");
-            let selects = tr.getElementsByTagName("select");
-            let textareas = tr.getElementsByTagName("textarea");
-            let text = tr.textContent.toLowerCase() + " ";
-            
-            for (let j=0; j<inputs.length; j++) text += inputs[j].value.toLowerCase() + " ";
-            for (let j=0; j<selects.length; j++) text += selects[j].value.toLowerCase() + " ";
-            for (let j=0; j<textareas.length; j++) text += textareas[j].value.toLowerCase() + " ";
-            
-            let isMatch = false;
-            if (filter.startsWith('#status:')) {
-                let targetStatus = filter.replace('#status:', '').trim().toLowerCase();
-                isMatch = (tr.getAttribute('data-status') || '').toLowerCase() === targetStatus;
-            } else if (filter === '#critical' || filter === '#kritisch') {
-                isMatch = tr.getAttribute('data-critical') === 'true';
-            } else {
-                isMatch = text.indexOf(filter) > -1;
+            let rowStatus = tr.getAttribute('data-status') || 'Nicht begonnen';
+            let isCritRow = tr.getAttribute('data-critical') === 'true';
+            let rowOwner = (tr.getAttribute('data-owner') || '').toLowerCase().trim();
+
+            let passesQuick = true;
+            if (qFilter === 'crit') passesQuick = isCritRow;
+            else if (qFilter === 'cad') passesQuick = ['Nicht begonnen', 'Designing', 'Fertigungszeichnung', 'Kontrolle'].includes(rowStatus);
+            else if (qFilter === 'order') passesQuick = ['Zu bestellen', 'Bestellt'].includes(rowStatus);
+            else if (qFilter === 'prod') passesQuick = ['In Fertigung', 'In Lieferung'].includes(rowStatus);
+            else if (qFilter === 'done') passesQuick = ['Im Lager', 'Assembled', 'Fertig montiert'].includes(rowStatus);
+
+            let passesOwner = oFilter === '' || rowOwner === oFilter;
+
+            let passesSearch = true;
+            if (filter !== '') {
+                let inputs = tr.getElementsByTagName("input");
+                let selects = tr.getElementsByTagName("select");
+                let textareas = tr.getElementsByTagName("textarea");
+                let text = tr.textContent.toLowerCase() + " ";
+                
+                for (let j=0; j<inputs.length; j++) text += inputs[j].value.toLowerCase() + " ";
+                for (let j=0; j<selects.length; j++) text += selects[j].value.toLowerCase() + " ";
+                for (let j=0; j<textareas.length; j++) text += textareas[j].value.toLowerCase() + " ";
+                
+                if (filter.startsWith('#status:')) {
+                    let targetStatus = filter.replace('#status:', '').trim().toLowerCase();
+                    passesSearch = rowStatus.toLowerCase() === targetStatus;
+                } else if (filter === '#critical' || filter === '#kritisch') {
+                    passesSearch = isCritRow;
+                } else {
+                    passesSearch = text.indexOf(filter) > -1;
+                }
             }
             
-            if (isMatch) {
+            if (passesQuick && passesOwner && passesSearch) {
                 tr.style.display = "";
                 tr.classList.remove('zebra-odd', 'zebra-even');
                 tr.classList.add(zebraIdx % 2 === 0 ? 'zebra-odd' : 'zebra-even');

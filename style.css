@@ -954,6 +954,64 @@ body.read-only button.tab-btn[onclick*="lieferanten"]::after {
 
 body.read-only #lieferanten { display: none !important; }
 
+#planung .toolbar {
+    margin-bottom: 12px;
+    gap: 10px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+}
+
+.planung-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+}
+
+.compact-owner-select {
+    width: auto !important;
+    min-width: 125px !important;
+    max-width: 165px;
+    padding: 5px 10px !important;
+    font-size: 0.8rem !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--border) !important;
+    background: var(--surface) !important;
+    color: var(--text-main) !important;
+    cursor: pointer;
+}
+
+.baugruppe-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: 12px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    vertical-align: middle;
+}
+
+.baugruppe-mini-bar {
+    width: 64px;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+    display: inline-flex;
+}
+
+.baugruppe-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
 /* Filter Pills for Toolbar */
 .filter-pills {
     display: inline-flex;
@@ -961,19 +1019,21 @@ body.read-only #lieferanten { display: none !important; }
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 3px;
-    gap: 4px;
+    gap: 3px;
+    flex-wrap: nowrap;
 }
 
 .pill-btn {
     background: transparent;
     border: none;
     color: var(--text-muted);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 600;
-    padding: 5px 12px;
+    padding: 4px 10px;
     border-radius: 6px;
     cursor: pointer;
     transition: all 0.2s ease;
+    white-space: nowrap;
 }
 
 .pill-btn:hover {
@@ -983,6 +1043,6 @@ body.read-only #lieferanten { display: none !important; }
 
 .pill-btn.active {
     background: var(--accent);
-    color: white;
+    color: white !important;
 }
 
