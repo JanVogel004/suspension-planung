@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Suspension Fertigungsplanung</title>
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="style.css?v=5">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
@@ -12,16 +12,20 @@
     <!-- Login Screen Overlay -->
     <div id="loginScreen" class="login-overlay">
         <div class="login-box">
-            <div class="login-logo"><i class="fa-solid fa-lock"></i></div>
-            <h2>Zugriffskontrolle</h2>
-            <p>Bitte gib das Passwort ein, um die Planung zu bearbeiten.</p>
-            <input type="password" id="pwInput" placeholder="Passwort (z.B. suspension)" onkeypress="if(event.key==='Enter') login()">
+            <div class="login-brand">
+                <img src="assets/ctm-logo.svg" alt="Campus Tirol Motorsport Logo" class="login-ctm-logo">
+                <div class="login-badge">CAMPUS TIROL MOTORSPORT &middot; SUSPENSION</div>
+            </div>
+            <h2>Suspension Planung</h2>
+            <p>Bitte gib das Passwort ein, um die Fertigungsplanung zu bearbeiten.</p>
+            <input type="password" id="pwInput" placeholder="Passwort eingeben..." onkeypress="if(event.key==='Enter') login()">
             <div class="login-actions">
-                <button class="add-btn" onclick="login()"><i class="fa-solid fa-unlock"></i> Bearbeiten</button>
-                <button class="save-btn" style="background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border);" onclick="continueReadOnly()"><i class="fa-solid fa-eye"></i> Nur Ansehen</button>
+                <button class="add-btn login-btn-primary" onclick="login()"><i class="fa-solid fa-unlock"></i> Bearbeiten</button>
+                <button class="save-btn login-btn-secondary" onclick="continueReadOnly()"><i class="fa-solid fa-eye"></i> Nur Ansehen</button>
             </div>
             <div id="loginError" class="login-error">Falsches Passwort!</div>
         </div>
+        <div class="login-footer">CTM Formula Student &middot; Suspension Engineering</div>
     </div>
 
     

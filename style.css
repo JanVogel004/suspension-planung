@@ -617,54 +617,110 @@ select option {
     justify-content: flex-end;
 }
 
-/* Login Overlay */
+/* Login Overlay - 100% Opaque Motorsport Suspension Backdrop */
 .login-overlay {
     position: fixed;
     top: 0; left: 0; width: 100%; height: 100%;
-    background: rgba(0, 0, 0, 0.85);
-    backdrop-filter: blur(10px);
+    background-color: #070c16;
+    background-image:
+        radial-gradient(circle at 50% 48%, rgba(7, 12, 22, 0.35) 0%, rgba(7, 12, 22, 0.72) 65%, rgba(5, 9, 17, 0.92) 100%),
+        url('assets/login-bg-suspension.jpg');
+    background-size: cover;
+    background-position: center center;
+    background-repeat: no-repeat;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    padding: 24px;
     z-index: 9999;
-    transition: opacity 0.3s;
+    transition: opacity 0.35s ease, visibility 0.35s ease;
 }
 
 .login-overlay.hidden {
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
 }
 
 .login-box {
-    background: var(--bg-panel);
-    border: 1px solid var(--border);
-    padding: 40px;
-    border-radius: 12px;
-    width: 400px;
+    background: rgba(15, 23, 42, 0.86);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(112, 237, 71, 0.22);
+    border-top: 2px solid rgba(112, 237, 71, 0.55);
+    padding: 38px 36px 34px 36px;
+    border-radius: 16px;
+    width: 100%;
+    max-width: 420px;
     text-align: center;
-    box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+    box-shadow:
+        0 25px 60px rgba(0, 0, 0, 0.75),
+        0 0 40px rgba(112, 237, 71, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
-.login-logo {
-    font-size: 3rem;
-    color: var(--accent);
-    margin-bottom: 20px;
+.login-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.login-ctm-logo {
+    width: 92px;
+    height: auto;
+    filter: drop-shadow(0 0 18px rgba(112, 237, 71, 0.35));
+    transition: transform 0.3s ease;
+}
+
+.login-ctm-logo:hover {
+    transform: scale(1.04);
+}
+
+.login-badge {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 1.8px;
+    color: #70ed47;
+    background: rgba(112, 237, 71, 0.1);
+    border: 1px solid rgba(112, 237, 71, 0.28);
+    padding: 4px 12px;
+    border-radius: 999px;
 }
 
 .login-box h2 {
-    margin: 0 0 10px 0;
+    margin: 0 0 8px 0;
+    font-size: 1.55rem;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    color: #f8fafc;
 }
 
 .login-box p {
     color: var(--text-muted);
-    font-size: 0.9rem;
-    margin-bottom: 20px;
+    font-size: 0.88rem;
+    margin-bottom: 22px;
+    line-height: 1.45;
 }
 
 .login-box input {
     width: 100%;
     margin-bottom: 20px;
     text-align: center;
+    background: rgba(7, 12, 22, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+    color: #f8fafc;
+}
+
+.login-box input:focus {
+    border-color: #70ed47;
+    background: rgba(7, 12, 22, 0.95);
+    box-shadow: 0 0 0 3px rgba(112, 237, 71, 0.16);
 }
 
 .login-actions {
@@ -673,11 +729,53 @@ select option {
     justify-content: center;
 }
 
+.login-btn-primary {
+    flex: 1;
+    justify-content: center;
+    background: linear-gradient(135deg, #4eb832, #2e8b22) !important;
+    border: 1px solid rgba(112, 237, 71, 0.4) !important;
+    color: #ffffff !important;
+    padding: 11px 16px !important;
+    font-weight: 600;
+    box-shadow: 0 6px 20px rgba(78, 184, 50, 0.28);
+}
+
+.login-btn-primary:hover {
+    background: linear-gradient(135deg, #5cd13c, #369e28) !important;
+    transform: translateY(-1px);
+}
+
+.login-btn-secondary {
+    flex: 1;
+    justify-content: center;
+    background: rgba(30, 41, 59, 0.75) !important;
+    color: var(--text-main) !important;
+    border: 1px solid rgba(148, 163, 184, 0.25) !important;
+    padding: 11px 16px !important;
+}
+
+.login-btn-secondary:hover {
+    background: rgba(51, 65, 85, 0.9) !important;
+    transform: translateY(-1px);
+}
+
 .login-error {
     color: var(--danger);
     font-size: 0.85rem;
-    margin-top: 15px;
+    margin-top: 14px;
     display: none;
+}
+
+.login-footer {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.72rem;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: rgba(148, 163, 184, 0.55);
+    pointer-events: none;
 }
 
 /* Read-Only Mode Modifiers */
