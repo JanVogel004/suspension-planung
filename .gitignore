@@ -4,4 +4,5 @@ __pycache__/
 
 # Ignoriere die generierten Backup-JSON-Dateien, damit das Git-Repo nicht anschwillt
 backups/auto/*.json
+backups/auto/*.log
 !backups/auto/.gitkeep

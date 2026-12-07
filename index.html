@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CTM Suspension Fertigungsplanung</title>
     <link rel="icon" type="image/svg+xml" href="assets/ctm-logo.svg">
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
@@ -198,6 +198,7 @@
                     <input type="date" id="targetDateInput" value="2027-04-01" class="date-input" onchange="updateTargetDate(this.value)">
                     <span id="globalDaysLeftDisplay" style="margin-left: 10px; font-size: 0.9rem; font-weight:bold; color:var(--primary);"></span>
                 </div>
+                <button id="downloadBtn" class="download-btn" onclick="openDownloadModal()" title="Daten als Excel-CSV oder JSON-Backup herunterladen"><i class="fa-solid fa-download"></i> Download</button>
                 <button id="saveBtn" class="save-btn" onclick="saveData()"><i class="fa-solid fa-floppy-disk"></i> Speichern</button>
                 <button class="logout-btn" style="background: #ef4444; border-color: #ef4444; margin-left: 10px; color: white; padding: 10px 18px; border-radius: 8px; font-weight: 600; cursor: pointer;" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Abmelden</button>
             </div>
@@ -438,8 +439,8 @@
                         </select>
                     </div>
                     <div class="toolbar-actions" style="display:flex; align-items:center; gap:8px; flex-wrap:nowrap;">
-                        <input type="search" id="bauteileSearch" placeholder="Suchen..." onsearch="filterBauteile()" onkeyup="filterBauteile()" style="width: 170px; min-width: 120px; padding: 6px 10px; font-size: 0.82rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-main);">
-                        <button class="add-btn" id="toggleAllGroupsBtn" onclick="toggleAllBaugruppen()" style="padding: 6px 10px; font-size: 0.8rem; white-space: nowrap; background: var(--bg-dark); border: 1px solid var(--border); color: var(--text-muted);" title="Alle Baugruppen ein- oder ausklappen"><i class="fa-solid fa-compress"></i> Alle zuklappen</button>
+                        <input type="search" id="bauteileSearch" placeholder="Suchen..." oninput="filterBauteile()" onsearch="filterBauteile()" onkeyup="filterBauteile()" style="width: 170px; min-width: 120px; padding: 6px 10px; font-size: 0.82rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-main);">
+                        <button class="toggle-groups-btn" id="toggleAllGroupsBtn" onclick="toggleAllBaugruppen()" style="padding: 6px 10px; font-size: 0.8rem; white-space: nowrap; background: var(--bg-dark); border: 1px solid var(--border); color: var(--text-muted); border-radius: 8px; cursor: pointer; font-weight: 600;" title="Alle Baugruppen ein- oder ausklappen"><i class="fa-solid fa-compress"></i> Alle zuklappen</button>
                         <button class="add-btn add-col-btn" onclick="addBauteilColumn()" style="display:none !important;"><i class="fa-solid fa-table-columns"></i> Spalte ergänzen</button>
                         <button class="add-btn" onclick="addBauteilRow()" style="padding: 6px 12px; font-size: 0.8rem; white-space: nowrap;"><i class="fa-solid fa-plus"></i> Neues Bauteil</button>
                     </div>
@@ -468,7 +469,7 @@
                             <button class="pill-btn" id="filterSponAbg" onclick="setSponsorFilter('Abgesagt')" style="color:#ef4444;"><i class="fa-solid fa-circle-xmark"></i> Abgesagt</button>
                             <button class="pill-btn" id="filterSponOffen" onclick="setSponsorFilter('Offen')" style="color:var(--text-muted);"><i class="fa-regular fa-circle"></i> Offen</button>
                         </div>
-                        <input type="text" id="lieferantenSearch" placeholder="Suchen..." onkeyup="filterLieferanten()" style="padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-main);">
+                        <input type="text" id="lieferantenSearch" placeholder="Suchen..." oninput="filterLieferanten()" onkeyup="filterLieferanten()" style="padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-main);">
                         <button class="add-btn add-col-btn" onclick="addLieferantColumn()" style="display:none !important;"><i class="fa-solid fa-table-columns"></i> Spalte ergänzen</button>
                         <button class="add-btn" onclick="addLieferantRow()"><i class="fa-solid fa-plus"></i> Neuer Lieferant</button>
                     </div>
@@ -490,7 +491,7 @@
                 <div class="toolbar">
                     <h3>Normteile & Standardkomponenten</h3>
                     <div class="toolbar-actions">
-                        <input type="search" id="normteileSearch" placeholder="Suchen..." onkeyup="filterNormteile()" onsearch="filterNormteile()" style="padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-main); margin-right: 15px;">
+                        <input type="search" id="normteileSearch" placeholder="Suchen..." oninput="filterNormteile()" onkeyup="filterNormteile()" onsearch="filterNormteile()" style="padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-main); margin-right: 15px;">
                         <button class="add-btn add-col-btn" onclick="addNormteilColumn()" style="display:none !important;"><i class="fa-solid fa-table-columns"></i> Spalte ergänzen</button>
                         <button class="add-btn" onclick="addNormteilRow()"><i class="fa-solid fa-plus"></i> Neues Normteil</button>
                     </div>
@@ -635,6 +636,48 @@
         </div>
     </div>
 
+    <!-- Download / Export Modal -->
+    <div id="downloadModal" class="modal-overlay" onclick="if(event.target === this) closeDownloadModal();">
+        <div class="modal-content" style="max-width: 480px;">
+            <div class="modal-header" style="display:flex; justify-content:space-between; align-items:center; padding-bottom:12px; border-bottom:1px solid var(--border);">
+                <h3 style="margin:0; display:flex; align-items:center; gap:8px;">
+                    <i class="fa-solid fa-download" style="color: var(--primary);"></i> Daten herunterladen
+                </h3>
+                <button class="close-btn" onclick="closeDownloadModal()" style="background:transparent; border:none; color:var(--text-muted); font-size:1.3rem; cursor:pointer;">&times;</button>
+            </div>
+            <div class="modal-body" style="display:flex; flex-direction:column; gap:10px; padding:16px 0;">
+                <button class="download-option-card" onclick="downloadExport('bauteile_csv')">
+                    <div class="download-option-icon"><i class="fa-solid fa-file-csv"></i></div>
+                    <div class="download-option-text">
+                        <strong>Bauteile Planung (.csv für Excel)</strong>
+                        <span>Alle Bauteile inkl. Status, Verantwortlichen &amp; berechneten Deadlines</span>
+                    </div>
+                </button>
+                <button class="download-option-card" id="downloadLieferantenOption" onclick="downloadExport('lieferanten_csv')">
+                    <div class="download-option-icon" style="color:#38bdf8;"><i class="fa-solid fa-industry"></i></div>
+                    <div class="download-option-text">
+                        <strong>Lieferanten &amp; Sponsoren (.csv für Excel)</strong>
+                        <span>Fertiger, Fertigungsverfahren, Kontakte &amp; Status Saison</span>
+                    </div>
+                </button>
+                <button class="download-option-card" onclick="downloadExport('normteile_csv')">
+                    <div class="download-option-icon" style="color:#facc15;"><i class="fa-solid fa-nut"></i></div>
+                    <div class="download-option-text">
+                        <strong>Normteile Übersicht (.csv für Excel)</strong>
+                        <span>Normkomponenten, Lagerbestand, Bestellungen &amp; Gesamtbedarf</span>
+                    </div>
+                </button>
+                <button class="download-option-card" onclick="downloadExport('full_json')">
+                    <div class="download-option-icon" style="color:#c084fc;"><i class="fa-solid fa-database"></i></div>
+                    <div class="download-option-text">
+                        <strong>Komplett-Backup (.json)</strong>
+                        <span>Vollständiger Snapshot aller Tabellen &amp; Zieltermine zur Sicherung</span>
+                    </div>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Notification Toast -->
     <div id="toast" class="toast">Erfolgreich gespeichert!</div>
 
@@ -647,6 +690,6 @@
         <!-- Injected via JS -->
     </datalist>
 
-    <script src="script.js?v=21"></script>
+    <script src="script.js?v=22"></script>
 </body>
 </html>

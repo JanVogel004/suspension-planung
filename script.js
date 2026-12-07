@@ -103,6 +103,18 @@ let currentBauteilQuickFilter = 'all';
 let currentBauteilOwnerFilter = '';
 let normteileData = [];
 let normteileColumns = [];
+let supabaseNormteileColumns = [];
+let cfgCarrierId = null;
+let serverBaseline = {
+    bauteile: new Map(),
+    lieferanten: new Map(),
+    normteile: new Map()
+};
+let explicitDeletedIds = {
+    bauteile: new Set(),
+    lieferanten: new Set(),
+    normteile: new Set()
+};
 
 window.setBauteilQuickFilter = function(filter) {
     currentBauteilQuickFilter = filter || 'all';
@@ -206,7 +218,11 @@ async function syncCloudConfigDates() {
             headers: getAuthHeaders(),
             body: JSON.stringify({ Notizen: newNotes })
         });
-        if (patchRes.ok) showToast();
+        if (patchRes.ok) {
+            cfgCarrierId = rowWithId.id;
+            serverBaseline.bauteile.set(rowWithId.id, JSON.stringify(cleanBauteilRowForSupabase(rowWithId, true)));
+            showToast();
+        }
     } catch (e) {
         console.warn('Cloud config sync error:', e);
     }
@@ -303,11 +319,13 @@ async function loadData() {
 
         // Hydrate cloud target dates (Rolling Chassis Target & Design Freeze) & Fix Lieferdatum from metadata
         let cloudCfgApplied = false;
+        cfgCarrierId = null;
         bauteileData.forEach(r => {
             let notes = r['Notizen'] || '';
             if (!cloudCfgApplied) {
                 let cfgMatch = notes.match(/<!--cfg:(.*?)-->/);
                 if (cfgMatch && cfgMatch[1]) {
+                    cfgCarrierId = r.id || null;
                     let parts = cfgMatch[1].split('|');
                     if (parts[0]) {
                         let dT = new Date(parts[0]);
@@ -398,7 +416,9 @@ async function loadData() {
         if (!nRes.ok) { const errText = await nRes.text(); throw new Error('Normteile laden fehlgeschlagen: ' + nRes.status + ' ' + errText); }
         normteileData = await nRes.json();
         if (!Array.isArray(normteileData)) throw new Error('Normteile: Ungültige Antwort');
-        normteileColumns = normteileData.length > 0 ? Object.keys(normteileData[0]).filter(k => k !== 'id') : ['Normteil Name', 'Kategorie', 'Beschreibung / Norm', 'Shop Link', 'Bestand', 'Geprüft am (Datum)', 'Bestellte Stückzahl (Zahl)', 'Bestellt am (Datum)', 'Angekommen (Check)'];
+        let nColsRaw = normteileData.length > 0 ? Object.keys(normteileData[0]).filter(k => k !== 'id') : ['Normteil Name', 'Kategorie', 'Beschreibung / Norm', 'Shop Link', 'Bestand', 'Geprüft am (Datum)', 'Bestellte Stückzahl (Zahl)', 'Bestellt am (Datum)', 'Angekommen (Check)'];
+        supabaseNormteileColumns = [...nColsRaw];
+        normteileColumns = [...nColsRaw];
         
         let applySort = (type, arr) => {
             let pref = null;
@@ -459,6 +479,11 @@ async function loadData() {
             }
         }
         
+        if (!cfgCarrierId && bauteileData.length > 0 && bauteileData[0].id) {
+            cfgCarrierId = bauteileData[0].id;
+        }
+        captureServerBaselines();
+
         renderBauteile();
         renderLieferanten();
         renderNormteile();
@@ -467,6 +492,169 @@ async function loadData() {
     } catch (error) {
         console.error("Fehler beim Laden der Daten:", error);
         alert("LADEFEHLER: " + error.message);
+    }
+}
+
+function cleanBauteilRowForSupabase(r, attachCfg) {
+    let knownBCols = (supabaseBauteileColumns && supabaseBauteileColumns.length > 0)
+        ? supabaseBauteileColumns
+        : bauteileColumns;
+    let fixLieferSupabaseCol = knownBCols.find(c => ['Fix Lieferdatum', 'Fixes Lieferdatum', 'Fixe Deadline Lieferung', 'Fixe Deadline Lieferdatum', 'Spätestes Lieferdatum (Fix)', 'Fixes Spät. Lieferdatum'].includes(c));
+
+    let o = {};
+    knownBCols.forEach(c => {
+        let val = r[c] === undefined ? '' : r[c];
+        if ((val === '' || val === null) && isBauteilDateCol(c)) {
+            o[c] = null;
+        } else {
+            o[c] = val;
+        }
+    });
+
+    let rawNotes = stripBauteilNotizenMeta(o['Notizen'] || '');
+    let flVal = (fixLieferSupabaseCol ? r[fixLieferSupabaseCol] : r['Fix Lieferdatum']) || '';
+
+    if (fixLieferSupabaseCol) {
+        o[fixLieferSupabaseCol] = (flVal === '' || flVal === null) ? null : flVal;
+    } else if (flVal) {
+        rawNotes = rawNotes ? `${rawNotes} <!--fixliefer:${flVal}-->` : `<!--fixliefer:${flVal}-->`;
+    }
+
+    if (attachCfg) {
+        let cfgTag = `<!--cfg:${savedDate}|${savedDFDate}-->`;
+        rawNotes = rawNotes ? `${rawNotes} ${cfgTag}` : cfgTag;
+    }
+    if ('Notizen' in o || knownBCols.includes('Notizen')) {
+        o['Notizen'] = rawNotes;
+    }
+    return o;
+}
+
+function cleanLieferantRowForSupabase(r) {
+    let o = {};
+    let knownCols = (supabaseLieferantenColumns && supabaseLieferantenColumns.length > 0)
+        ? supabaseLieferantenColumns
+        : ['Fertigungsverfahren', 'Firma (Fertiger)', 'Teile / Komponenten (ct8)', 'Email', 'Webseite', 'Notizen', 'Zusammenarbeit', 'Typ'];
+
+    knownCols.forEach(c => {
+        o[c] = r[c] === undefined ? '' : r[c];
+    });
+
+    let status = normalizeSaisonStatus(r['Status Saison']);
+    let isConf = status === 'Bestätigt';
+
+    if (knownCols.includes('Status Saison')) {
+        o['Status Saison'] = status;
+    } else if (knownCols.includes('Saison Status')) {
+        o['Saison Status'] = status;
+    } else if (knownCols.includes('Bestätigt für Saison')) {
+        o['Bestätigt für Saison'] = status;
+    } else if (knownCols.includes('Bestätigt für Saison (Check)')) {
+        o['Bestätigt für Saison (Check)'] = isConf ? 'true' : (status !== 'Offen' ? status : 'false');
+    } else {
+        let rawNotes = (o['Notizen'] || '').replace(/<!--saison:(.*?)-->/g, '').replace(/\[Saison: (.*?)\]/g, '').trim();
+        o['Notizen'] = status !== 'Offen' ? (rawNotes ? rawNotes + ` <!--saison:${status}-->` : `<!--saison:${status}-->`) : rawNotes;
+    }
+    return o;
+}
+
+function cleanNormteilRowForSupabase(r) {
+    let knownCols = (supabaseNormteileColumns && supabaseNormteileColumns.length > 0)
+        ? supabaseNormteileColumns
+        : normteileColumns;
+    let o = {};
+    knownCols.forEach(c => {
+        let val = r[c] === undefined ? '' : r[c];
+        if ((val === '' || val === null) && isBauteilDateCol(c)) {
+            o[c] = null;
+        } else {
+            o[c] = val;
+        }
+    });
+    return o;
+}
+
+function captureServerBaselines() {
+    serverBaseline.bauteile = new Map();
+    bauteileData.forEach(r => {
+        if (r.id) {
+            let attachCfg = (cfgCarrierId && r.id === cfgCarrierId);
+            serverBaseline.bauteile.set(r.id, JSON.stringify(cleanBauteilRowForSupabase(r, attachCfg)));
+        }
+    });
+    serverBaseline.lieferanten = new Map();
+    lieferantenData.forEach(r => {
+        if (r.id) {
+            serverBaseline.lieferanten.set(r.id, JSON.stringify(cleanLieferantRowForSupabase(r)));
+        }
+    });
+    serverBaseline.normteile = new Map();
+    normteileData.forEach(r => {
+        if (r.id) {
+            serverBaseline.normteile.set(r.id, JSON.stringify(cleanNormteilRowForSupabase(r)));
+        }
+    });
+    explicitDeletedIds = {
+        bauteile: new Set(),
+        lieferanten: new Set(),
+        normteile: new Set()
+    };
+}
+
+async function syncTableDiff(tableName, rows, cleanRowFn, baselineMap, deletedSet) {
+    // 1. Targeted deletes (only rows explicitly deleted by THIS user)
+    for (const delId of deletedSet) {
+        let res = await fetch(`${SUPABASE_URL}/${tableName}?id=eq.${encodeURIComponent(delId)}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+            cache: 'no-store'
+        });
+        if (!res.ok) {
+            const err = await res.text();
+            throw new Error(`Fehler beim Löschen in ${tableName}: ${err}`);
+        }
+    }
+
+    // 2. New rows (INSERT only rows without id) & modified rows (PATCH only changed rows by id)
+    let toInsert = [];
+    let toPatch = [];
+
+    rows.forEach((r, idx) => {
+        let cleanObj = cleanRowFn(r, idx);
+        if (!r.id) {
+            toInsert.push(cleanObj);
+        } else {
+            let serialized = JSON.stringify(cleanObj);
+            if (!baselineMap.has(r.id) || baselineMap.get(r.id) !== serialized) {
+                toPatch.push({ id: r.id, payload: cleanObj });
+            }
+        }
+    });
+
+    if (toInsert.length > 0) {
+        let insRes = await fetch(`${SUPABASE_URL}/${tableName}`, {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify(toInsert)
+        });
+        if (!insRes.ok) {
+            const err = await insRes.text();
+            throw new Error(`Fehler beim Anlegen in ${tableName}: ${err}`);
+        }
+    }
+
+    if (toPatch.length > 0) {
+        await Promise.all(toPatch.map(async ({ id, payload }) => {
+            let patchRes = await fetch(`${SUPABASE_URL}/${tableName}?id=eq.${encodeURIComponent(id)}`, {
+                method: 'PATCH',
+                headers: getAuthHeaders(),
+                body: JSON.stringify(payload)
+            });
+            if (!patchRes.ok) {
+                const err = await patchRes.text();
+                throw new Error(`Fehler beim Aktualisieren in ${tableName} (${id}): ${err}`);
+            }
+        }));
     }
 }
 
@@ -479,95 +667,39 @@ async function saveData() {
     saveBtn.style.backgroundColor = '';
 
     try {
-    if (bauteileData.length === 0) {
-        alert('Sicherheits-Stopp: Die Daten wurden nicht korrekt geladen. Speichern blockiert!');
-        saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Speichern';
-        return;
-    }
-        let knownBCols = (supabaseBauteileColumns && supabaseBauteileColumns.length > 0)
-            ? supabaseBauteileColumns
-            : bauteileColumns;
-        let fixLieferSupabaseCol = knownBCols.find(c => ['Fix Lieferdatum', 'Fixes Lieferdatum', 'Fixe Deadline Lieferung', 'Fixe Deadline Lieferdatum', 'Spätestes Lieferdatum (Fix)', 'Fixes Spät. Lieferdatum'].includes(c));
-
-        let cleanB = bauteileData.map((r, idx) => { 
-            let o={}; 
-            knownBCols.forEach(c => {
-                let val = r[c] === undefined ? '' : r[c];
-                // If it's a date column and empty, we must NOT send an empty string to Supabase
-                if ((val === '' || val === null) && isBauteilDateCol(c)) {
-                    o[c] = null;
-                } else {
-                    o[c] = val;
-                }
-            });
-
-            let rawNotes = stripBauteilNotizenMeta(o['Notizen'] || '');
-            let flVal = (fixLieferSupabaseCol ? r[fixLieferSupabaseCol] : r['Fix Lieferdatum']) || '';
-
-            if (fixLieferSupabaseCol) {
-                o[fixLieferSupabaseCol] = (flVal === '' || flVal === null) ? null : flVal;
-            } else if (flVal) {
-                rawNotes = rawNotes ? `${rawNotes} <!--fixliefer:${flVal}-->` : `<!--fixliefer:${flVal}-->`;
-            }
-
-            if (idx === 0) {
-                let cfgTag = `<!--cfg:${savedDate}|${savedDFDate}-->`;
-                rawNotes = rawNotes ? `${rawNotes} ${cfgTag}` : cfgTag;
-            }
-            if ('Notizen' in o || knownBCols.includes('Notizen')) {
-                o['Notizen'] = rawNotes;
-            }
-            return o; 
-        });
-
-        // SAFE SYNC PATTERN: Test insert on a temporary row? No, PostgREST doesn't support transactions.
-        // We will do a full wipe and replace, but we now map empty dates to `null` to prevent crashes.
-        // Ideally, this should be refactored to an UPSERT based on IDs in the future to avoid data loss.
-        await fetch(`${SUPABASE_URL}/bauteile?id=not.is.null`, { method: 'DELETE', headers: getAuthHeaders(), cache: 'no-store' });
-        let r1 = await fetch(`${SUPABASE_URL}/bauteile`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(cleanB) });
-        if (!r1.ok) {
-            const err = await r1.text();
-            throw new Error("Fehler beim Speichern der Bauteile: " + err);
+        if (bauteileData.length === 0) {
+            alert('Sicherheits-Stopp: Die Daten wurden nicht korrekt geladen. Speichern blockiert!');
+            saveBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Speichern';
+            return;
         }
 
-        let cleanL = lieferantenData.map(r => {
-            let o = {};
-            let knownCols = (supabaseLieferantenColumns && supabaseLieferantenColumns.length > 0)
-                ? supabaseLieferantenColumns
-                : ['Fertigungsverfahren', 'Firma (Fertiger)', 'Teile / Komponenten (ct8)', 'Email', 'Webseite', 'Notizen', 'Zusammenarbeit', 'Typ'];
-            
-            knownCols.forEach(c => {
-                o[c] = r[c] === undefined ? '' : r[c];
-            });
-            
-            let status = normalizeSaisonStatus(r['Status Saison']);
-            let isConf = status === 'Bestätigt';
-            
-            if (knownCols.includes('Status Saison')) {
-                o['Status Saison'] = status;
-            } else if (knownCols.includes('Saison Status')) {
-                o['Saison Status'] = status;
-            } else if (knownCols.includes('Bestätigt für Saison')) {
-                o['Bestätigt für Saison'] = status;
-            } else if (knownCols.includes('Bestätigt für Saison (Check)')) {
-                o['Bestätigt für Saison (Check)'] = isConf ? 'true' : (status !== 'Offen' ? status : 'false');
-            } else {
-                let rawNotes = (o['Notizen'] || '').replace(/<!--saison:(.*?)-->/g, '').replace(/\[Saison: (.*?)\]/g, '').trim();
-                o['Notizen'] = status !== 'Offen' ? (rawNotes ? rawNotes + ` <!--saison:${status}-->` : `<!--saison:${status}-->`) : rawNotes;
-            }
-            return o;
-        });
-        await fetch(`${SUPABASE_URL}/lieferanten?id=not.is.null`, { method: 'DELETE', headers: getAuthHeaders(), cache: 'no-store' });
-        let r2 = await fetch(`${SUPABASE_URL}/lieferanten`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(cleanL) });
-        if (!r2.ok) {
-            const err = await r2.text();
-            throw new Error("Fehler beim Speichern der Lieferanten: " + err);
-        }
+        // Ensure one active row carries <!--cfg:target|df--> if previous carrier was deleted
+        let activeCarrier = bauteileData.find(r => r.id && r.id === cfgCarrierId) || bauteileData.find(r => r.id) || null;
+        let activeCarrierId = activeCarrier ? activeCarrier.id : null;
 
-        let cleanN = normteileData.map(r => { let o={}; normteileColumns.forEach(c => o[c]=r[c]||'');  return o; });
-        await fetch(`${SUPABASE_URL}/normteile?id=not.is.null`, { method: 'DELETE', headers: getAuthHeaders(), cache: 'no-store' });
-        let r3 = await fetch(`${SUPABASE_URL}/normteile`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(cleanN) });
-        if (!r3.ok) throw new Error("Fehler beim Speichern der Normteile");
+        await syncTableDiff(
+            'bauteile',
+            bauteileData,
+            (r, idx) => cleanBauteilRowForSupabase(r, activeCarrierId ? r.id === activeCarrierId : idx === 0),
+            serverBaseline.bauteile,
+            explicitDeletedIds.bauteile
+        );
+
+        await syncTableDiff(
+            'lieferanten',
+            lieferantenData,
+            (r) => cleanLieferantRowForSupabase(r),
+            serverBaseline.lieferanten,
+            explicitDeletedIds.lieferanten
+        );
+
+        await syncTableDiff(
+            'normteile',
+            normteileData,
+            (r) => cleanNormteilRowForSupabase(r),
+            serverBaseline.normteile,
+            explicitDeletedIds.normteile
+        );
 
         showToast();
     } catch (e) {
@@ -922,6 +1054,13 @@ function renderBauteile() {
         const tr = document.createElement('tr');
         tr.className = 'bauteil-row ' + (subRowIdx % 2 === 0 ? 'zebra-odd' : 'zebra-even');
         tr.setAttribute('data-group', currentGroup);
+        tr.setAttribute('data-subgroup', currentSubGroup !== 'Keine' ? currentSubGroup : '');
+        let normSearchText = '';
+        try {
+            let parsedNorm = JSON.parse(row['Benötigte Normteile'] || '[]');
+            if (Array.isArray(parsedNorm)) normSearchText = parsedNorm.map(n => `${n.cat || ''} ${n.name || ''}`).join(' ');
+        } catch (e) {}
+        tr.setAttribute('data-normsearch', normSearchText);
         subRowIdx++;
         let html = '';
         
@@ -2128,6 +2267,9 @@ window.updateVerfahrenSuggestions = function() {
 function delB(index) {
     if(confirm("Bauteil wirklich löschen?")) {
         pushHistory();
+        if (bauteileData[index] && bauteileData[index].id) {
+            explicitDeletedIds.bauteile.add(bauteileData[index].id);
+        }
         bauteileData.splice(index, 1);
         markDirty();
         renderBauteile();
@@ -2140,6 +2282,9 @@ renderLieferanten();
 function delL(index) {
     if(confirm("Lieferant wirklich löschen?")) {
         pushHistory();
+        if (lieferantenData[index] && lieferantenData[index].id) {
+            explicitDeletedIds.lieferanten.add(lieferantenData[index].id);
+        }
         lieferantenData.splice(index, 1);
         markDirty();
         
@@ -2545,8 +2690,10 @@ function saveAddBauteilModal() {
         newRow["Montage Zeit"] = existing ? (existing["Montage Zeit"] || "0") : "0";
         newRow["Unterbaugruppen-Status"] = existing ? (existing["Unterbaugruppen-Status"] || "Ausstehend") : "Ausstehend";
         
-        newRow["Fertigungsdauer"] = "14";
-        newRow["Kontrolle (Tage)"] = "2";
+        let fertCol = bauteileColumns.find(c => c.toLowerCase().includes('fertigung')) || 'Fertigungsdauer / Lieferzeit';
+        let kontCol = bauteileColumns.find(c => c.toLowerCase().includes('kontroll')) || 'Kontrollzeit & Puffer';
+        newRow[fertCol] = "14";
+        newRow[kontCol] = "7";
         
         bauteileData.push(newRow);
         markDirty();
@@ -2569,7 +2716,10 @@ function pushHistory() {
         n: JSON.parse(JSON.stringify(normteileData)),
         bc: [...bauteileColumns],
         lc: [...lieferantenColumns],
-        nc: [...normteileColumns]
+        nc: [...normteileColumns],
+        delB: [...explicitDeletedIds.bauteile],
+        delL: [...explicitDeletedIds.lieferanten],
+        delN: [...explicitDeletedIds.normteile]
     });
     if (historyStack.length > 30) historyStack.shift();
     updateUndoButton();
@@ -2600,6 +2750,11 @@ function undo() {
     bauteileColumns = lastState.bc;
     lieferantenColumns = lastState.lc;
     normteileColumns = lastState.nc;
+    explicitDeletedIds = {
+        bauteile: new Set(lastState.delB || []),
+        lieferanten: new Set(lastState.delL || []),
+        normteile: new Set(lastState.delN || [])
+    };
     
     renderBauteile();
     renderLieferanten();
@@ -3045,13 +3200,28 @@ window.filterNormteile = function() {
                 let inputs = tr.getElementsByTagName("input");
                 let selects = tr.getElementsByTagName("select");
                 let textareas = tr.getElementsByTagName("textarea");
-                let text = tr.textContent.toLowerCase() + " ";
+                let text = (tr.getAttribute('data-normteil-name') || '').toLowerCase() + " ";
                 
-                for (let j=0; j<inputs.length; j++) text += inputs[j].value.toLowerCase() + " ";
-                for (let j=0; j<selects.length; j++) text += selects[j].value.toLowerCase() + " ";
-                for (let j=0; j<textareas.length; j++) text += textareas[j].value.toLowerCase() + " ";
+                for (let j = 0; j < inputs.length; j++) {
+                    if (inputs[j].type !== 'checkbox') text += (inputs[j].value || '').toLowerCase() + " ";
+                }
+                for (let j = 0; j < selects.length; j++) {
+                    let sel = selects[j];
+                    text += (sel.value || '').toLowerCase() + " ";
+                    if (sel.selectedIndex >= 0 && sel.options[sel.selectedIndex]) {
+                        text += (sel.options[sel.selectedIndex].text || '').toLowerCase() + " ";
+                    }
+                }
+                for (let j = 0; j < textareas.length; j++) text += (textareas[j].value || '').toLowerCase() + " ";
+                let tds = tr.getElementsByTagName("td");
+                for (let j = 0; j < tds.length; j++) {
+                    if (!tds[j].querySelector('select, input, textarea, button')) {
+                        text += (tds[j].textContent || '').toLowerCase() + " ";
+                    }
+                }
                 
-                isMatch = text.indexOf(filter) > -1;
+                let tokens = filter.split(/\s+/).filter(Boolean);
+                isMatch = tokens.every(tok => text.indexOf(tok) > -1);
             }
             
             if (isMatch) {
@@ -3246,22 +3416,44 @@ window.filterBauteile = function() {
 
             let passesSearch = true;
             if (filter !== '') {
-                let inputs = tr.getElementsByTagName("input");
-                let selects = tr.getElementsByTagName("select");
-                let textareas = tr.getElementsByTagName("textarea");
-                let text = tr.textContent.toLowerCase() + " ";
-                
-                for (let j=0; j<inputs.length; j++) text += inputs[j].value.toLowerCase() + " ";
-                for (let j=0; j<selects.length; j++) text += selects[j].value.toLowerCase() + " ";
-                for (let j=0; j<textareas.length; j++) text += textareas[j].value.toLowerCase() + " ";
-                
                 if (filter.startsWith('#status:')) {
                     let targetStatus = filter.replace('#status:', '').trim().toLowerCase();
                     passesSearch = rowStatus.toLowerCase() === targetStatus;
                 } else if (filter === '#critical' || filter === '#kritisch') {
                     passesSearch = isCritRow;
                 } else {
-                    passesSearch = text.indexOf(filter) > -1;
+                    let inputs = tr.getElementsByTagName("input");
+                    let selects = tr.getElementsByTagName("select");
+                    let textareas = tr.getElementsByTagName("textarea");
+                    let readonlyCells = tr.getElementsByClassName("readonly");
+                    let text = [
+                        tr.getAttribute('data-group') || '',
+                        tr.getAttribute('data-subgroup') || '',
+                        tr.getAttribute('data-normsearch') || ''
+                    ].join(' ').toLowerCase() + " ";
+                    
+                    for (let j = 0; j < inputs.length; j++) {
+                        if (inputs[j].type !== 'checkbox') text += (inputs[j].value || '').toLowerCase() + " ";
+                    }
+                    for (let j = 0; j < selects.length; j++) {
+                        let sel = selects[j];
+                        let sval = (sel.value || '').trim();
+                        if (sval && sval !== 'ADD_NEW') {
+                            text += sval.toLowerCase() + " ";
+                            if (sel.selectedIndex >= 0 && sel.options[sel.selectedIndex]) {
+                                text += (sel.options[sel.selectedIndex].text || '').toLowerCase() + " ";
+                            }
+                        }
+                    }
+                    for (let j = 0; j < textareas.length; j++) {
+                        text += (textareas[j].value || '').toLowerCase() + " ";
+                    }
+                    for (let j = 0; j < readonlyCells.length; j++) {
+                        text += (readonlyCells[j].textContent || '').toLowerCase() + " ";
+                    }
+
+                    let tokens = filter.split(/\s+/).filter(Boolean);
+                    passesSearch = tokens.every(tok => text.indexOf(tok) > -1);
                 }
             }
             
@@ -3383,6 +3575,9 @@ function delNormteilColumn(colName) {
 function delN(index) {
     if(confirm("Normteil wirklich löschen?")) {
         pushHistory();
+        if (normteileData[index] && normteileData[index].id) {
+            explicitDeletedIds.normteile.add(normteileData[index].id);
+        }
         normteileData.splice(index, 1);
         markDirty();
         renderNormteile();
@@ -3728,3 +3923,139 @@ function logout() {
     sessionStorage.removeItem('suspension_readonly');
     location.href = location.pathname + "?v=" + new Date().getTime();
 }
+
+// --- DOWNLOAD / EXPORT FEATURE ---
+window.openDownloadModal = function() {
+    const modal = document.getElementById('downloadModal');
+    if (modal) modal.classList.add('show');
+};
+
+window.closeDownloadModal = function() {
+    const modal = document.getElementById('downloadModal');
+    if (modal) modal.classList.remove('show');
+};
+
+function escapeCsvCell(val) {
+    if (val === null || val === undefined) return '';
+    let s = String(val).replace(/\r?\n/g, ' | ').trim();
+    if (s.includes(';') || s.includes('"') || s.includes('\n')) {
+        return '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+}
+
+function triggerFileDownload(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+window.downloadExport = function(format) {
+    const isReadOnly = sessionStorage.getItem('suspension_readonly') === 'true' && sessionStorage.getItem('suspension_auth') !== 'true';
+    const now = new Date();
+    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}`;
+    const fmtDeDate = (d) => d instanceof Date && !isNaN(d.getTime())
+        ? d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
+        : '';
+
+    if (format === 'bauteile_csv') {
+        const sorted = [...bauteileData].sort((a, b) => {
+            let gCmp = (a['Baugruppe'] || 'Sonstiges').localeCompare(b['Baugruppe'] || 'Sonstiges');
+            if (gCmp !== 0) return gCmp;
+            let uCmp = (a['Unterbaugruppe'] || 'Keine').localeCompare(b['Unterbaugruppe'] || 'Keine');
+            if (uCmp !== 0) return uCmp;
+            return (a['Bauteil-Name'] || '').localeCompare(b['Bauteil-Name'] || '');
+        });
+
+        const baseCols = bauteileColumns.filter(c => c !== 'id');
+        const headers = [];
+        baseCols.forEach(c => {
+            headers.push(displayCol(c));
+            if (c === 'Status') {
+                headers.push('Fertig zur Kontrolle (CAD)', 'Spät. Abschickdatum', 'Spät. Lieferdatum');
+            }
+        });
+
+        const lines = [headers.map(escapeCsvCell).join(';')];
+        sorted.forEach(row => {
+            const dates = calculateDates(row);
+            const cells = [];
+            baseCols.forEach(c => {
+                let v = row[c] ?? '';
+                if (c === 'Notizen') {
+                    v = stripBauteilNotizenMeta(v);
+                } else if (c === 'Benötigte Normteile') {
+                    try {
+                        let arr = JSON.parse(v || '[]');
+                        v = Array.isArray(arr) ? arr.map(n => `${n.qty || 1}x ${n.name || ''}${n.cat ? ' (' + n.cat + ')' : ''}`).join(', ') : '';
+                    } catch (e) {}
+                }
+                cells.push(escapeCsvCell(v));
+                if (c === 'Status') {
+                    cells.push(
+                        escapeCsvCell(fmtDeDate(dates.kontrolle)),
+                        escapeCsvCell(fmtDeDate(dates.abschickdatum)),
+                        escapeCsvCell(fmtDeDate(dates.lieferdatum))
+                    );
+                }
+            });
+            lines.push(cells.join(';'));
+        });
+
+        triggerFileDownload(`CTM_Suspension_Bauteile_${stamp}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8;');
+    } else if (format === 'lieferanten_csv') {
+        if (isReadOnly) return;
+        const cols = lieferantenColumns.filter(c => c !== 'id');
+        const lines = [cols.map(c => escapeCsvCell(displayCol(c))).join(';')];
+        lieferantenData.forEach(row => {
+            const cells = cols.map(c => {
+                let v = row[c] ?? '';
+                if (c === 'Notizen') v = String(v).replace(/<!--saison:(.*?)-->/g, '').replace(/\[Saison: (.*?)\]/g, '').trim();
+                return escapeCsvCell(v);
+            });
+            lines.push(cells.join(';'));
+        });
+        triggerFileDownload(`CTM_Suspension_Lieferanten_${stamp}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8;');
+    } else if (format === 'normteile_csv') {
+        const cols = normteileColumns.filter(c => c !== 'id');
+        const headers = [...cols.map(c => displayCol(c)), 'Gesamtbedarf im Fahrzeug'];
+        const lines = [headers.map(escapeCsvCell).join(';')];
+        normteileData.forEach(row => {
+            let nName = row['Normteil Name'] || '';
+            let totalQty = 0;
+            if (nName) {
+                bauteileData.forEach(b => {
+                    try {
+                        let arr = JSON.parse(b['Benötigte Normteile'] || '[]');
+                        arr.forEach(it => {
+                            if ((it.name || '').trim() === nName.trim()) totalQty += (parseInt(it.qty) || 0);
+                        });
+                    } catch (e) {}
+                });
+            }
+            const cells = [...cols.map(c => escapeCsvCell(row[c] ?? '')), escapeCsvCell(totalQty)];
+            lines.push(cells.join(';'));
+        });
+        triggerFileDownload(`CTM_Suspension_Normteile_${stamp}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8;');
+    } else if (format === 'full_json') {
+        const payload = {
+            exportedAt: now.toISOString(),
+            rollingChassisTarget: savedDate,
+            designFreeze: savedDFDate,
+            bauteile: bauteileData.map(r => ({ ...r, Notizen: stripBauteilNotizenMeta(r['Notizen'] || '') })),
+            normteile: normteileData
+        };
+        if (!isReadOnly) {
+            payload.lieferanten = lieferantenData;
+        }
+        triggerFileDownload(`CTM_Suspension_Backup_${stamp}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8;');
+    }
+
+    closeDownloadModal();
+};

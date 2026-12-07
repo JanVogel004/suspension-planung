@@ -57,9 +57,11 @@ WebApp_Planung/
   3. `normteile`: Schrauben, Lager, Buchsen, Normkomponenten inkl. Lagerbestand.
 
 ### 3.2 Speicher- & Synchronisationsmuster (`saveData`)
-- Aktuell arbeitet `saveData()` mit einem **Wipe-and-Replace-Muster**:
-  1. `DELETE FROM {table}?id=not.is.null`
-  2. `POST {table}` mit dem gesamten JSON-Array.
+- `saveData()` arbeitet mit einem **nicht-destruktiven, zeilenbasierten Diff-Sync per UUID** (paralleles Arbeiten mehrerer Benutzer möglich):
+  1. Gezieltes `DELETE FROM {table}?id=eq.{uuid}` ausschließlich für Zeilen, die dieser Benutzer aktiv gelöscht hat (`explicitDeletedIds`).
+  2. `POST {table}` ausschließlich für neu angelegte Zeilen ohne `id`.
+  3. `PATCH {table}?id=eq.{uuid}` ausschließlich für Zeilen, deren Werte sich gegenüber dem Lade-Snapshot (`serverBaseline`) verändert haben.
+- **Vorteil:** Zwei Teammitglieder können gleichzeitig an unterschiedlichen Bauteilen/Lieferanten arbeiten, ohne sich gegenseitig zu überschreiben, und bestehende Supabase-UUIDs bleiben dauerhaft stabil (1:1-Verknüpfung zu OpenProject `ct9 Suspension`).
 - **Sicherheitsstopp:** Falls `bauteileData.length === 0`, wird das Speichern blockiert, um versehentliches Löschen zu verhindern.
 - Leere Strings bei Datum-Spalten werden vor dem Senden explizit auf `null` gemappt, um Supabase-Formatierungsfehler zu vermeiden.
 
@@ -201,14 +203,16 @@ In `bauteile['Benötigte Normteile']` wird ein JSON-Array serialisiert gespeiche
 
 ---
 
-## 8. Backup-System
+## 8. Backup-System & Automatischer OpenProject-Sync
 
-- **Skripte:** `auto_backup.ps1` und `auto_backup.py`
+- **Skripte:** `backup_tools/auto_backup.py` und `backup_tools/sync_openproject.py`
 - **Ablauf:**
   1. Ruft Supabase REST für `bauteile`, `normteile`, `lieferanten` ab.
-  2. Speichert Zeitstempel-JSONs unter `backups/auto/{table}_backup_{timestamp}.json`.
-  3. Löscht automatisch Backups, die älter als 30 Tage sind.
-- Kann manuell per `run_backup.bat` oder im Hintergrund via Windows Task Scheduler mit `run_backup_silently.vbs` ausgeführt werden.
+  2. Speichert Zeitstempel-JSONs unter `backups/auto/{table}_backup_{timestamp}.json` und protokolliert in `backups/auto/backup_sync.log`.
+  3. Löscht automatisch JSON-Backups, die älter als 30 Tage sind.
+  4. Synchronisiert `bauteile` direkt und idempotent nach **OpenProject (`ct9` → `#1213 ct9 Suspension`)** anhand der stabilen `Supabase-ID` (legt neue Teile/Baugruppen an und aktualisiert nur geänderte Felder per `PATCH ?notify=false`; nutzt ausschließlich lokale Zugangsdaten aus `~/.gemini/config/mcp_config.json`).
+- **Zeitplan (Windows Task Scheduler `SuspensionPlanungBackup`):** Läuft automatisch im Hintergrund (`pythonw.exe`, auch im Akkubetrieb + Nachholstart via `StartWhenAvailable`) **4× täglich um 11:00, 15:00, 19:00 und 22:30 Uhr**.
+- **Download in der WebApp:** Über den `Download`-Button oben in der Kopfzeile lassen sich jederzeit Excel-kompatible CSV-Dateien (`UTF-8 BOM`, `;`-getrennt) sowie ein Komplett-JSON-Backup direkt im Browser herunterladen.
 
 ---
 
