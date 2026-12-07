@@ -211,7 +211,7 @@ In `bauteile['Benötigte Normteile']` wird ein JSON-Array serialisiert gespeiche
   2. Speichert Zeitstempel-JSONs unter `backups/auto/{table}_backup_{timestamp}.json` und protokolliert in `backups/auto/backup_sync.log`.
   3. Löscht automatisch JSON-Backups, die älter als 30 Tage sind.
   4. Synchronisiert `bauteile` direkt und idempotent nach **OpenProject (`ct9` → `#1213 ct9 Suspension`)** anhand der stabilen `Supabase-ID` (legt neue Teile/Baugruppen an und aktualisiert nur geänderte Felder per `PATCH ?notify=false`; nutzt ausschließlich lokale Zugangsdaten aus `~/.gemini/config/mcp_config.json`).
-- **Zeitplan (Windows Task Scheduler `SuspensionPlanungBackup`):** Läuft automatisch im Hintergrund (`pythonw.exe`, auch im Akkubetrieb + Nachholstart via `StartWhenAvailable`) **4× täglich um 11:00, 15:00, 19:00 und 22:30 Uhr**.
+- **Zeitplan (Windows Task Scheduler `SuspensionPlanungBackup`):** Läuft automatisch im Hintergrund (`pythonw.exe`, auch im Akkubetrieb + Nachholstart via `StartWhenAvailable`) **1× täglich um 12:00 Uhr**.
 - **Download in der WebApp:** Über den `Download`-Button oben in der Kopfzeile lassen sich jederzeit Excel-kompatible CSV-Dateien (`UTF-8 BOM`, `;`-getrennt) sowie ein Komplett-JSON-Backup direkt im Browser herunterladen.
 
 ---
