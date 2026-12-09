@@ -309,8 +309,6 @@ async function loadData() {
             'Bauteil-Name',
             'Baugruppe',
             'Unterbaugruppe',
-            'Fertiger / Firma',
-            'Material',
             'Verantwortlich',
             'Dringlichkeit',
             'Notizen',
@@ -319,6 +317,8 @@ async function loadData() {
             'Fertigungsdauer / Lieferzeit',
             fixAbschickColName,
             fixLieferColName,
+            'Fertiger / Firma',
+            'Material',
             'Benötigte Normteile',
             'Weekly Meeting (langtext)',
             'Weekly Meeting 2 (langtext)',
@@ -449,9 +449,9 @@ async function loadData() {
                 });
             }
         };
-        if (localStorage.getItem('colOrder_bauteile_ver') !== '2') {
+        if (localStorage.getItem('colOrder_bauteile_ver') !== '3') {
             localStorage.removeItem('colOrder_bauteile');
-            localStorage.setItem('colOrder_bauteile_ver', '2');
+            localStorage.setItem('colOrder_bauteile_ver', '3');
         }
         applySort('bauteile', bauteileColumns);
         applySort('lieferanten', lieferantenColumns);
