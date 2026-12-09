@@ -169,6 +169,10 @@
                     <label style="display:block; margin-bottom:5px; color:var(--text-muted)">Unterbaugruppe (Optional)</label>
                     <input type="text" id="newBauteilSubGroupInput" list="unterbaugruppenList" placeholder="z.B. Bremssattel Vorne" style="width:100%; padding:10px; border-radius:6px; border:1px solid var(--border); background:var(--surface); color:var(--text-main);">
                 </div>
+                <div style="margin-bottom: 15px;">
+                    <label style="display:block; margin-bottom:5px; color:var(--text-muted)">Material (Optional)</label>
+                    <input type="text" id="newBauteilMaterialInput" list="materialList" placeholder="z.B. 7075-T6, CFK, 4130..." style="width:100%; padding:10px; border-radius:6px; border:1px solid var(--border); background:var(--surface); color:var(--text-main);">
+                </div>
             </div>
             <div class="modal-footer">
                 <button class="add-btn" onclick="saveAddBauteilModal()"><i class="fa-solid fa-plus"></i> Bauteil hinzufügen</button>
@@ -686,10 +690,12 @@
     </datalist>
     <datalist id="unterbaugruppenList">
     </datalist>
+    <datalist id="materialList">
+    </datalist>
     <datalist id="normteileList">
         <!-- Injected via JS -->
     </datalist>
 
-    <script src="script.js?v=22"></script>
+    <script src="script.js?v=23"></script>
 </body>
 </html>

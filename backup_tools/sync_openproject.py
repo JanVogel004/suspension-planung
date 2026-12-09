@@ -386,7 +386,14 @@ def build_part_payload(row, global_target, parent_href):
     dates = calculate_part_dates(row, global_target)
     assignee_href, accountable_href, person_note = resolve_person_mapping(resp_raw)
 
-    clean_notes = re.sub(r"<!--(?:cfg|fixliefer):[^>]*-->", "", row.get("Notizen") or "").strip()
+    raw_notes_field = row.get("Notizen") or ""
+    material_val = (row.get("Material") or "").strip()
+    if not material_val:
+        m_mat = re.search(r"<!--material:(.*?)-->", raw_notes_field)
+        if m_mat and m_mat.group(1):
+            material_val = m_mat.group(1).strip()
+
+    clean_notes = re.sub(r"<!--(?:cfg|fixliefer|material):[^>]*-->", "", raw_notes_field).strip()
     w1 = (row.get("Weekly Meeting (langtext)") or "").strip()
     w2 = (row.get("Weekly Meeting 2 (langtext)") or "").strip()
     norm_md = format_normteile(row.get("Benötigte Normteile"))
@@ -401,8 +408,10 @@ def build_part_payload(row, global_target, parent_href):
         f"- **Status (Suspension Planning Tool):** `{webapp_st}`",
         f"- **Verantwortlich (Suspension Tool):** {resp_raw or '—'}",
         f"- **Fertiger / Lieferant:** {firma or '—'}",
-        f"- **Dringlichkeit:** {prio_raw}",
     ]
+    if material_val:
+        lines.append(f"- **Material:** {material_val}")
+    lines.append(f"- **Dringlichkeit:** {prio_raw}")
     if person_note:
         lines.append(f"- **Hinweis Zuweisung:** {person_note}")
     if dates["fix_abschick"]:

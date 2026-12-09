@@ -151,10 +151,20 @@ function updateBauteileOwnerSuggestions() {
     sel.innerHTML = html;
 }
 
+function updateMaterialSuggestions() {
+    const dl = document.getElementById('materialList');
+    if (!dl) return;
+    const materials = [...new Set(
+        bauteileData.map(b => (b['Material'] || '').trim()).filter(v => v !== '')
+    )].sort((a, b) => a.localeCompare(b));
+    dl.innerHTML = materials.map(m => `<option value="${m.replace(/"/g, '&quot;')}">`).join('');
+}
+
 function stripBauteilNotizenMeta(notes) {
     return (notes || '')
         .replace(/<!--cfg:.*?-->/g, '')
         .replace(/<!--fixliefer:.*?-->/g, '')
+        .replace(/<!--material:.*?-->/g, '')
         .trim();
 }
 
@@ -300,6 +310,7 @@ async function loadData() {
             'Baugruppe',
             'Unterbaugruppe',
             'Fertiger / Firma',
+            'Material',
             'Verantwortlich',
             'Dringlichkeit',
             'Notizen',
@@ -315,7 +326,7 @@ async function loadData() {
             'Montage Zeit',
             'Unterbaugruppen-Status'
         ];
-        bauteileColumns = [...new Set([...bPref.filter(c => bColsRaw.includes(c) || c === fixLieferColName || c === fixAbschickColName), ...bColsRaw])];
+        bauteileColumns = [...new Set([...bPref.filter(c => bColsRaw.includes(c) || c === fixLieferColName || c === fixAbschickColName || c === 'Material'), ...bColsRaw])];
 
         // Hydrate cloud target dates (Rolling Chassis Target & Design Freeze) & Fix Lieferdatum from metadata
         let cloudCfgApplied = false;
@@ -357,6 +368,13 @@ async function loadData() {
                 if (flMatch && flMatch[1]) flVal = flMatch[1];
             }
             r[fixLieferColName] = flVal || '';
+
+            let matVal = r['Material'] || '';
+            if (!matVal) {
+                let matMatch = notes.match(/<!--material:(.*?)-->/);
+                if (matMatch && matMatch[1]) matVal = matMatch[1];
+            }
+            r['Material'] = matVal || '';
             r['Notizen'] = stripBauteilNotizenMeta(notes);
         });
         
@@ -439,7 +457,7 @@ async function loadData() {
         applySort('lieferanten', lieferantenColumns);
         applySort('normteile', normteileColumns);
 
-        // If Fix Lieferdatum wasn't explicitly positioned yet in saved colOrder_bauteile, place it next to Fix Abschickdatum
+        // If Fix Lieferdatum or Material weren't explicitly positioned yet in saved colOrder_bauteile, place them cleanly
         try {
             let bPref = JSON.parse(localStorage.getItem('colOrder_bauteile'));
             if (Array.isArray(bPref) && !bPref.includes(fixLieferColName)) {
@@ -449,6 +467,15 @@ async function loadData() {
                     bauteileColumns.splice(flIdx, 1);
                     fdIdx = bauteileColumns.indexOf(fixAbschickColName);
                     bauteileColumns.splice(fdIdx + 1, 0, fixLieferColName);
+                }
+            }
+            if (Array.isArray(bPref) && !bPref.includes('Material')) {
+                let mIdx = bauteileColumns.indexOf('Material');
+                let fIdx = bauteileColumns.indexOf('Fertiger / Firma');
+                if (mIdx !== -1 && fIdx !== -1) {
+                    bauteileColumns.splice(mIdx, 1);
+                    fIdx = bauteileColumns.indexOf('Fertiger / Firma');
+                    bauteileColumns.splice(fIdx + 1, 0, 'Material');
                 }
             }
         } catch(e) {}
@@ -518,6 +545,13 @@ function cleanBauteilRowForSupabase(r, attachCfg) {
         o[fixLieferSupabaseCol] = (flVal === '' || flVal === null) ? null : flVal;
     } else if (flVal) {
         rawNotes = rawNotes ? `${rawNotes} <!--fixliefer:${flVal}-->` : `<!--fixliefer:${flVal}-->`;
+    }
+
+    let matVal = (r['Material'] || '').trim();
+    if (knownBCols.includes('Material')) {
+        o['Material'] = matVal;
+    } else if (matVal) {
+        rawNotes = rawNotes ? `${rawNotes} <!--material:${matVal}-->` : `<!--material:${matVal}-->`;
     }
 
     if (attachCfg) {
@@ -720,7 +754,7 @@ function showToast() {
 function isStandardBCol(col) {
     let lc = col.toLowerCase();
     if (lc.includes('assembly') || lc.includes('montage') || lc.includes('fertigung') || lc.includes('kontroll')) return true;
-    return ['baugruppe', 'unterbaugruppe', 'unterbaugruppen-status', 'bauteil-name', 'fertiger / firma', 'verantwortlich', 'dringlichkeit', 'status', 'notizen', 'benötigte normteile', 'fix abschickdatum', 'fix lieferdatum', 'fixe deadline', 'fixes lieferdatum', 'fixe deadline lieferung', 'fixe deadline lieferdatum'].includes(lc);
+    return ['baugruppe', 'unterbaugruppe', 'unterbaugruppen-status', 'bauteil-name', 'fertiger / firma', 'material', 'verantwortlich', 'dringlichkeit', 'status', 'notizen', 'benötigte normteile', 'fix abschickdatum', 'fix lieferdatum', 'fixe deadline', 'fixes lieferdatum', 'fixe deadline lieferung', 'fixe deadline lieferdatum'].includes(lc);
 }
 
 function getPartCriticalInfo(part, dates) {
@@ -1127,6 +1161,9 @@ function renderBauteile() {
             } else if (col === 'Unterbaugruppe') {
                 let mw = 'min-width: 150px;';
                 html += `<td><input type="text" list="unterbaugruppenList" style="${mw}" value="${val}" onfocus="updateSubGroupSuggestionsForTable(${index})" onchange="updateB(${index}, '${col}', this.value); partialUpdateBauteile(${index});"></td>`;
+            } else if (col === 'Material') {
+                let safeMat = String(val || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+                html += `<td><input type="text" list="materialList" placeholder="Material..." style="min-width: 135px;" value="${safeMat}" onfocus="updateMaterialSuggestions()" oninput="updateB(${index}, 'Material', this.value); updateMaterialSuggestions();" onchange="updateB(${index}, 'Material', this.value); updateMaterialSuggestions(); partialUpdateBauteile(${index});"></td>`;
             } else if (col.toLowerCase().includes('(check)')) {
                 let isChecked = val === 'true' || val === true || val === 'Ja' || val === '1';
                 html += `<td style="text-align:center;"><input type="checkbox" ${isChecked ? 'checked' : ''} onchange="updateB(${index}, '${col}', this.checked ? 'true' : 'false'); partialUpdateBauteile(${index});" style="width:20px; height:20px; cursor:pointer;"></td>`;
@@ -1172,7 +1209,8 @@ function renderBauteile() {
         tr.innerHTML = html;
         tbody.appendChild(tr);
     });
-    // Apply collapsed groups, zebra contrast, owner filter options, and active filters
+    // Apply collapsed groups, zebra contrast, owner/material filter options, and active filters
+    updateMaterialSuggestions();
     updateBauteileOwnerSuggestions();
     updateToggleAllGroupsBtn();
     filterBauteile();
@@ -2652,8 +2690,11 @@ window.openAddBauteilModal = function() {
     document.getElementById('newBauteilNameInput').value = '';
     document.getElementById('newBauteilGroupInput').value = '';
     document.getElementById('newBauteilSubGroupInput').value = '';
+    let matEl = document.getElementById('newBauteilMaterialInput');
+    if (matEl) matEl.value = '';
     // Reset suggestions
     updateSubGroupSuggestions();
+    updateMaterialSuggestions();
 };
 
 function closeAddBauteilModal() {
@@ -2672,6 +2713,8 @@ function saveAddBauteilModal() {
         
         let ubInput = document.getElementById('newBauteilSubGroupInput');
         let ub = (ubInput ? ubInput.value.trim() : '') || 'Keine';
+        let matInput = document.getElementById('newBauteilMaterialInput');
+        let mat = matInput ? matInput.value.trim() : '';
         
         if (!name) { alert("Bitte einen Bauteil-Namen eingeben!"); return; }
 
@@ -2681,6 +2724,7 @@ function saveAddBauteilModal() {
         newRow["Baugruppe"] = bg;
         newRow["Unterbaugruppe"] = ub;
         newRow["Bauteil-Name"] = name;
+        newRow["Material"] = mat;
         newRow["Dringlichkeit"] = "Mittel";
         newRow["Status"] = "Nicht begonnen";
         
